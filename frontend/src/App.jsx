@@ -55,7 +55,10 @@ function MainApp() {
     const raw = localStorage.getItem("user");
     return raw ? JSON.parse(raw) : null;
   });
-  const [view, setView] = useState("dashboard");
+  const [view, setView] = useState(() => { // coming back from Google's "allow access" screen: show the System page with the result
+    try { const q = new URLSearchParams(window.location.search).get("drive"); if (q) { sessionStorage.setItem("driveMsg", q); window.history.replaceState(null, "", window.location.pathname); return "system"; } } catch {}
+    return "dashboard";
+  });
   // Check the saved sign-in as soon as the app opens, so an old login is cleared right away instead of failing mid-task.
   useEffect(() => {
     if (!localStorage.getItem("token")) return;

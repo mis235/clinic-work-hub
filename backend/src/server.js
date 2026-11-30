@@ -130,6 +130,25 @@ app.put("/api/admin/backup-copy", ...adminOnly, async (req, res) => {
     res.json({ dir, includeBig: includeBig(), time: backupTime(), status: copyStatus() });
   } catch (e) { res.status(400).json({ error: "That folder can't be used: " + e.message }); }
 });
+// Google Drive backup (runs from the server; connect once with the clinic Google account)
+import * as gdrive from "./driveBackup.js";
+app.get("/api/admin/drive", ...adminOnly, (req, res) => res.json({ ...gdrive.driveInfo(), includeBig: includeBig(), time: backupTime() }));
+app.put("/api/admin/drive/keys", ...adminOnly, (req, res) => { try { gdrive.saveKeys(req.body?.clientId, req.body?.clientSecret); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: e.message }); } });
+app.put("/api/admin/drive/settings", ...adminOnly, (req, res) => { try { if (req.body?.includeBig !== undefined) setIncludeBig(!!req.body.includeBig); if (req.body?.time) setBackupTime(req.body.time); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: e.message }); } });
+app.post("/api/admin/drive/connect", ...adminOnly, (req, res) => {
+  try { const o = String(req.body?.origin || ""); if (!/^https?:\/\/[^/\s]+$/.test(o)) throw new Error("Open the app from its web address and try again"); res.json(gdrive.connectUrl(o)); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.get("/api/admin/drive/callback", async (req, res) => { // Google sends the browser back here; the one-time code in "state" proves it was started from the app
+  try { if (req.query.error) throw new Error(String(req.query.error)); await gdrive.finishConnect(String(req.query.code || ""), String(req.query.state || "")); res.redirect("/?drive=connected"); }
+  catch (e) { res.redirect("/?drive=" + encodeURIComponent(e.message)); }
+});
+app.post("/api/admin/drive/backup", ...adminOnly, async (req, res) => {
+  try { await runBackup(); const st = gdrive.driveStatus(); res.json({ ok: !!st?.ok, status: st }); } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post("/api/admin/drive/backup-files", ...adminOnly, async (req, res) => { // also send the uploaded files now
+  try { const f = (await listBackups())[0]; const st = await gdrive.backupToDrive(path.join(backupDir, f.name), { forceFiles: true }); res.json({ ok: !!st?.ok, status: st }); } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.delete("/api/admin/drive", ...adminOnly, async (req, res) => { await gdrive.disconnect(); res.json({ ok: true }); });
 app.get("/api/admin/storage", ...adminOnly, (req, res) => res.json(storageReport()));
 app.post("/api/admin/cleanup-snapshots", ...adminOnly, (req, res) => {
   const days = Math.max(7, Number(req.body?.days) || 90);

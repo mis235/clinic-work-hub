@@ -85,6 +85,7 @@ export async function runBackup() {
   const all = listBackups();
   for (const b of all.slice(KEEP)) fs.rmSync(path.join(backupDir, b.name), { force: true });
   copyOffsite(file);
+  try { const { backupToDrive } = await import("./driveBackup.js"); await backupToDrive(file); } catch (e) { console.error("Drive backup:", e.message); }
   return path.basename(file);
 }
 

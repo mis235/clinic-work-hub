@@ -80,32 +80,47 @@ function EmailCard({ onChanged }) {
 
 const mb = (b) => (b == null ? "—" : b > 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
-function BackupCopyCard({ onChanged }) {
-  const [cur, setCur] = useState(null); const [dir, setDir] = useState(""); const [big, setBig] = useState(false); const [time, setTime] = useState("18:30"); const [msg, setMsg] = useState(null); const [busy, setBusy] = useState(false);
-  const load = () => api.backupCopy().then((r) => { setCur(r); setDir(r.dir || ""); setBig(!!r.includeBig); setTime(r.time || "18:30"); }).catch(() => {});
+function DriveBackupCard({ onChanged }) {
+  const [d, setD] = useState(null); const [id, setId] = useState(""); const [secret, setSecret] = useState(""); const [time, setTime] = useState("18:30"); const [big, setBig] = useState(false);
+  const [msg, setMsg] = useState(() => { const m = sessionStorage.getItem("driveMsg"); sessionStorage.removeItem("driveMsg"); return m ? { ok: m === "connected", t: m === "connected" ? "Google Drive is connected." : m } : null; });
+  const [busy, setBusy] = useState("");
+  const load = () => api.driveInfo().then((r) => { setD(r); setId(r.clientId || ""); setTime(r.time || "18:30"); setBig(!!r.includeBig); }).catch(() => {});
   useEffect(() => { load(); }, []);
-  async function save() {
-    setBusy(true); setMsg(null);
-    try { const r = await api.saveBackupCopy(dir, big, time); setMsg({ ok: true, t: r.dir ? "Saved. A backup was copied there just now." : "Extra copy turned off." }); load(); onChanged?.(); } catch (e) { setMsg({ ok: false, t: e.message }); }
-    setBusy(false);
-  }
-  const st = cur?.status;
+  const run = async (key, fn, ok) => { setBusy(key); setMsg(null); try { const r = await fn(); setMsg({ ok: true, t: typeof ok === "function" ? ok(r) : ok }); load(); onChanged?.(); } catch (e) { setMsg({ ok: false, t: e.message }); } setBusy(""); };
+  if (!d) return null;
+  const st = d.status, redirect = `${window.location.origin}/api/admin/drive/callback`, mbs = (n) => `${(n / 1048576).toFixed(1)} MB`;
   return (
     <div className="card" style={{ marginTop: 16 }}>
-      <div className="card-head"><div><span className="name">Safe copy outside this app (Google Drive)</span></div>
-        <span className={`badge ${cur?.dir ? (st && !st.ok ? "overdue" : "done") : "overdue"}`}>{cur?.dir ? (st && !st.ok ? "Problem" : "On") : "Not set up"}</span></div>
-      <ol className="meta" style={{ lineHeight: 1.8, paddingLeft: 18, marginTop: 0 }}>
-        <li>On the computer that runs the app, install <b>Google Drive for desktop</b> (free) and sign in with the clinic Google account.</li>
-        <li>In File Explorer open the Drive (usually <b>G:\My Drive</b>) and make a folder called <b>ClinicBackups</b>.</li>
-        <li>Paste the full path below, e.g. <b>G:\My Drive\ClinicBackups</b>, and press Save. Drive uploads it to the cloud by itself.</li>
-      </ol>
-      <input className="field" value={dir} onChange={(e) => setDir(e.target.value)} placeholder="G:\My Drive\ClinicBackups" />
-      <label className="field-label" style={{ marginTop: 10 }}>Back up every day at (office time)</label>
-      <input className="field" type="time" style={{ maxWidth: 160 }} value={time} onChange={(e) => setTime(e.target.value)} />
-      <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 10, fontSize: 13 }}><input type="checkbox" checked={big} onChange={(e) => setBig(e.target.checked)} style={{ marginTop: 3 }} /><span>Also copy training videos and face attendance photos <span className="meta">(they use a lot of space — leave this off unless you have plenty of Drive space)</span></span></label>
-      {st && <div className="meta" style={{ marginTop: 8 }}>Last copy: {new Date(st.at).toLocaleString("en-IN")} — {st.ok ? `OK (${st.files} new files copied)` : <span style={{ color: "var(--red)" }}>{st.error}</span>}</div>}
+      <div className="card-head"><div><span className="name">Google Drive backup</span></div>
+        <span className={`badge ${d.connected ? (st && !st.ok ? "overdue" : "done") : "overdue"}`}>{d.connected ? (st && !st.ok ? "Problem" : "On") : "Not connected"}</span></div>
+      {!d.connected && <>
+        <label className="field-label">Client ID</label>
+        <input className="field" value={id} onChange={(e) => setId(e.target.value)} placeholder="1234-abc.apps.googleusercontent.com" />
+        <label className="field-label" style={{ marginTop: 10 }}>Client secret</label>
+        <input className="field" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={d.hasKeys ? "Saved. Type to replace" : "GOCSPX-…"} />
+        <label className="field-label" style={{ marginTop: 10 }}>Redirect address to add in Google</label>
+        <div style={{ display: "flex", gap: 8 }}><input className="field" readOnly value={redirect} onFocus={(e) => e.target.select()} /><button className="btn btn-outline btn-sm" onClick={() => { navigator.clipboard?.writeText(redirect); setMsg({ ok: true, t: "Copied." }); }}>Copy</button></div>
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          <button className="btn btn-outline btn-sm" disabled={busy || !id || (!secret && !d.hasKeys)} onClick={() => run("keys", () => secret ? api.saveDriveKeys(id, secret) : Promise.resolve(), "Saved.")}>Save</button>
+          <button className="btn btn-primary btn-sm" disabled={busy || !d.hasKeys} onClick={async () => { setBusy("go"); try { const r = await api.driveConnect(window.location.origin); window.location.href = r.url; } catch (e) { setMsg({ ok: false, t: e.message }); setBusy(""); } }}>{busy === "go" ? "Opening Google…" : "Connect Google Drive"}</button>
+        </div>
+      </>}
+      {d.connected && <>
+        <div className="kv"><span className="k">Connected account</span><span className="v">{d.email || "Google account"}</span></div>
+        {d.folderUrl && <div className="kv"><span className="k">Drive folder</span><span className="v"><a href={d.folderUrl} target="_blank" rel="noreferrer">Open Clinic Work Hub Backups</a></span></div>}
+        <div className="kv"><span className="k">Last backup</span><span className="v">{st ? (st.ok ? `${new Date(st.at).toLocaleString("en-IN")} · database ${mbs(st.dbBytes || 0)}${st.filesBytes ? ` · files ${mbs(st.filesBytes)}` : ""}` : <span style={{ color: "var(--red)" }}>{new Date(st.at).toLocaleString("en-IN")} · {st.error}</span>) : "Not yet"}</span></div>
+        {d.filesAt && <div className="kv"><span className="k">Files last sent</span><span className="v">{new Date(d.filesAt).toLocaleString("en-IN")}</span></div>}
+        <label className="field-label" style={{ marginTop: 10 }}>Back up every day at (office time)</label>
+        <input className="field" type="time" style={{ maxWidth: 160 }} value={time} onChange={(e) => setTime(e.target.value)} />
+        <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, fontSize: 13 }}><input type="checkbox" checked={big} onChange={(e) => setBig(e.target.checked)} />Include training videos and face attendance photos</label>
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => run("now", async () => { await api.saveDriveSettings(time, big); return api.driveBackupNow(); }, (r) => (r.ok ? "Backup sent to Google Drive." : r.status?.error || "The backup did not finish."))}>{busy === "now" ? "Backing up…" : "Back up now"}</button>
+          <button className="btn btn-outline btn-sm" disabled={!!busy} onClick={() => run("files", () => api.driveSendFiles(), (r) => (r.ok ? "Files sent to Google Drive." : r.status?.error || "The files did not send."))}>{busy === "files" ? "Sending files…" : "Send files now"}</button>
+          <button className="btn btn-outline btn-sm" disabled={!!busy} onClick={() => run("save", () => api.saveDriveSettings(time, big), "Saved.")}>Save settings</button>
+          <button className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => { if (window.confirm("Stop sending backups to Google Drive? Copies already in Drive stay there.")) run("off", () => api.driveDisconnect(), "Disconnected."); }}>Disconnect</button>
+        </div>
+      </>}
       {msg && <div className={msg.ok ? "note" : "login-error"} style={{ marginTop: 10 }}>{msg.t}</div>}
-      <div style={{ display: "flex", gap: 8, marginTop: 12 }}><button className="btn btn-primary btn-sm" disabled={busy} onClick={save}>{busy ? "Working…" : "Save & copy now"}</button></div>
     </div>
   );
 }
@@ -250,7 +265,7 @@ export default function SystemPage({ user, onLogout, onBack }) {
         </div>
 
         <PasswordCard />
-        <BackupCopyCard onChanged={load} />
+        <DriveBackupCard onChanged={load} />
         <StorageCard />
         <EmailCard onChanged={load} />
         <ConnectCard status={status} onChanged={load} />

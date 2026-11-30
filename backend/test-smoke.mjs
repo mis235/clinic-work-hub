@@ -8,6 +8,29 @@ import path from "node:path";
 const PORT = 4590 + Math.floor(Math.random() * 100);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hub-test-"));
 const env = { ...process.env, ATT_MANUAL_CUTOFF: "2099-01-01", STAFF_MESSAGES_DEFAULT: "1", PORT: String(PORT), DATA_DIR: dir, JWT_SECRET: "test-secret-for-smoke-tests-1234567890", ADMIN_EMAIL: "admin@test.local", ADMIN_PASSWORD: "testpass123", DISABLE_CRON: "true", NODE_ENV: "test", MAIL_DRY_RUN: "1" };
+
+// ---- a pretend Google (sign-in + Drive) so the Drive backup can be tested without the real thing ----
+const G = { files: [], seq: 0, rejectToken: false, uploads: {} };
+const gsrv = (await import("node:http")).createServer(async (q, r) => {
+  const u = new URL(q.url, "http://x"), chunks = []; for await (const c of q) chunks.push(c); const body = Buffer.concat(chunks), j = (o, c = 200) => { r.writeHead(c, { "Content-Type": "application/json" }); r.end(JSON.stringify(o)); };
+  const p = u.pathname;
+  if (p === "/token") { const f = new URLSearchParams(body.toString()); if (G.rejectToken) return j({ error: "invalid_grant" }, 400);
+    if (f.get("grant_type") === "authorization_code") return f.get("code") === "good-code" ? j({ access_token: "AT", refresh_token: "RT" }) : j({ error: "invalid_grant" }, 400);
+    return f.get("refresh_token") === "RT" ? j({ access_token: "AT" }) : j({ error: "invalid_grant" }, 400); }
+  if (p === "/userinfo") return j({ email: "clinic@test.local" });
+  if (p.startsWith("/put/")) { const id = p.split("/").pop(), m = G.uploads[id]; G.files.push({ id, name: m.name, parent: m.parent, size: body.length, n: m.n }); return j({ id }); }
+  if (q.headers.authorization !== "Bearer AT") return j({ error: { message: "bad token" } }, 401);
+  if (p === "/drive/files" && q.method === "GET") { const qq = u.searchParams.get("q") || "";
+    if (qq.includes("vnd.google-apps.folder")) return j({ files: G.files.filter((f) => f.folder && !f.trashed) });
+    const pre = /name contains '([^']+)'/.exec(qq)?.[1] || ""; return j({ files: G.files.filter((f) => !f.folder && !f.trashed && f.name.includes(pre)).sort((a, b) => b.n - a.n) }); }
+  if (p === "/drive/files" && q.method === "POST") { const m = JSON.parse(body.toString()); const f = { id: "F" + ++G.seq, name: m.name, folder: true, n: G.seq }; G.files.push(f); return j({ id: f.id }); }
+  if (p.startsWith("/drive/files/") && q.method === "GET") { const f = G.files.find((x) => x.id === p.split("/").pop()); return f ? j({ id: f.id, trashed: !!f.trashed }) : j({ error: { message: "nf" } }, 404); }
+  if (p.startsWith("/drive/files/") && q.method === "DELETE") { const f = G.files.find((x) => x.id === p.split("/").pop()); if (f) f.trashed = true; r.writeHead(204); return r.end(); }
+  if (p === "/upload/files") { const m = JSON.parse(body.toString()), id = "F" + ++G.seq; G.uploads[id] = { name: m.name, parent: m.parents?.[0], n: G.seq }; r.writeHead(200, { Location: `http://127.0.0.1:${G.port}/put/${id}` }); return r.end(); }
+  j({ error: { message: "unknown " + p } }, 404);
+});
+await new Promise((ok) => gsrv.listen(0, "127.0.0.1", ok)); G.port = gsrv.address().port;
+Object.assign(env, { GDRIVE_AUTH_URL: `http://127.0.0.1:${G.port}/auth`, GDRIVE_TOKEN_URL: `http://127.0.0.1:${G.port}/token`, GDRIVE_API: `http://127.0.0.1:${G.port}/drive`, GDRIVE_UPLOAD: `http://127.0.0.1:${G.port}/upload`, GDRIVE_USERINFO: `http://127.0.0.1:${G.port}/userinfo` });
 const server = spawn("node", ["src/server.js"], { env, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; server.stdout.on("data", (d) => (log += d)); server.stderr.on("data", (d) => (log += d));
 const base = `http://localhost:${PORT}`;
@@ -520,6 +543,32 @@ try {
       ok("v2: the log keeps a match percentage", Array.isArray(ml));
       await call("DELETE", `/api/kiosk/enroll/${pa.id}`, null, admin); await call("DELETE", `/api/kiosk/enroll/${pb.id}`, null, admin);
     }
+  }
+  { // Google Drive backup
+    let d0 = (await call("GET", "/api/admin/drive", null, admin)).body;
+    ok("drive: starts not connected", d0.hasKeys === false && d0.connected === false);
+    ok("drive: staff cannot open it", (await call("GET", "/api/admin/drive", null, stoken)).status === 403);
+    ok("drive: keys are saved", (await call("PUT", "/api/admin/drive/keys", { clientId: "abc.apps.googleusercontent.com", clientSecret: "secretsecret" }, admin)).status === 200);
+    const cu = await call("POST", "/api/admin/drive/connect", { origin: base }, admin), cq = new URL(cu.body.url).searchParams;
+    ok("drive: connect link asks only for the app's own folder", cq.get("scope").includes("drive.file") && !cq.get("scope").includes("auth/drive ") && cq.get("redirect_uri") === base + "/api/admin/drive/callback", cu.body.url);
+    const bad = await fetch(base + "/api/admin/drive/callback?code=good-code&state=wrong", { redirect: "manual" });
+    ok("drive: a wrong or old connect link is refused", (bad.headers.get("location") || "").includes("expired") && (await call("GET", "/api/admin/drive", null, admin)).body.connected === false);
+    const good = await fetch(base + `/api/admin/drive/callback?code=good-code&state=${cq.get("state")}`, { redirect: "manual" });
+    d0 = (await call("GET", "/api/admin/drive", null, admin)).body;
+    ok("drive: connecting works", good.headers.get("location") === "/?drive=connected" && d0.connected && d0.email === "clinic@test.local", good.headers.get("location"));
+    ok("drive: the same link cannot be used twice", (await fetch(base + `/api/admin/drive/callback?code=good-code&state=${cq.get("state")}`, { redirect: "manual" })).headers.get("location").includes("expired"));
+    const bk = await call("POST", "/api/admin/drive/backup", {}, admin);
+    const folder = G.files.find((f) => f.folder), inF = G.files.filter((f) => f.parent === folder?.id);
+    ok("drive: a backup is sent to one private folder", bk.body.ok === true && folder?.name === "Clinic Work Hub Backups" && inF.some((f) => /^database-\d{4}-\d\d-\d\d\.db\.gz$/.test(f.name) && f.size > 1000), JSON.stringify(bk.body));
+    ok("drive: the files copy goes too the first time", inF.some((f) => /^files-.*\.tar\.gz$/.test(f.name)));
+    const n1 = inF.length; await call("POST", "/api/admin/drive/backup", {}, admin);
+    ok("drive: the files copy is weekly, the database copy daily", G.files.filter((f) => f.parent === folder.id && /^files-/.test(f.name)).length === 1 && G.files.filter((f) => f.parent === folder.id && /^database-/.test(f.name)).length === 2 && G.files.filter((f) => f.parent === folder.id).length === n1 + 1);
+    ok("drive: only one folder is ever made", G.files.filter((f) => f.folder).length === 1);
+    G.rejectToken = true; const fail = await call("POST", "/api/admin/drive/backup", {}, admin); G.rejectToken = false;
+    ok("drive: when Google refuses, the backup still finishes and the problem is shown", fail.status === 200 && fail.body.ok === false && /Connect Google Drive again/.test(fail.body.status?.error || ""), JSON.stringify(fail.body));
+    ok("drive: the local backup is made even then", (await call("GET", "/api/admin/backups", null, admin)).body.length >= 3);
+    await call("DELETE", "/api/admin/drive", null, admin);
+    ok("drive: disconnect forgets the access", (await call("GET", "/api/admin/drive", null, admin)).body.connected === false);
   }
   const brd2 = (await call("GET", "/api/attendance/board", null, admin)).body;
   ok("the face check-in shows on the attendance board", ["P", "L"].includes(brd2.rows.find((r) => r.id === mkd.body.id)?.mark));
