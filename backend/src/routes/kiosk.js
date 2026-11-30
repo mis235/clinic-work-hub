@@ -318,8 +318,9 @@ async function checkin(req, res) {
   const prevJson = JSON.stringify({ date, had: !!row, status: row?.status ?? null, in_time: row?.in_time ?? null, out_time: row?.out_time ?? null }), ckId = randomUUID();
   let kind, mark = row?.status, inTime = row?.in_time || null, outTime = row?.out_time || null, already = false, noIn = false;
   const win = shiftWindow(best.userId, date);
-  // First scan of the day happens near/after the end of the shift: the person is leaving, not arriving.
-  const leavingOnly = (!row || !row.in_time) && !(row && row.out_time) && mins(hhmm) >= mins(win.end) - 120;
+  // First scan of the day happens in the last 3 hours of the shift (4:00 PM for a 10:00 to 7:00 shift): the person is leaving, not arriving.
+  // The morning scan was missed, so this is recorded as Out Time only and HR is asked to confirm the In Time.
+  const leavingOnly = (!row || !row.in_time) && !(row && row.out_time) && mins(hhmm) >= mins(win.end) - Number(process.env.LEAVING_WINDOW_MIN || 180);
   if (row && !row.in_time && row.out_time) {
     kind = "out"; already = true;
   } else if (leavingOnly) {

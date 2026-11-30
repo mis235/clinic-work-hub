@@ -439,7 +439,7 @@ try {
   const cki = await call("POST", "/api/kiosk/checkin", { descriptor: fdesc(1) }, kdev.body.key);
   ok("the right face is recognised and marked", cki.body?.matched === true && cki.body.name === "Photo Person" && ["P", "L"].includes(cki.body.mark), JSON.stringify(cki.body));
   ok("checking in twice does not duplicate", (await call("POST", "/api/kiosk/checkin", { descriptor: fdesc(1) }, kdev.body.key)).body?.already === true);
-  { const ist = new Date(Date.now() + 19800000), late = ist.getUTCHours() * 60 + ist.getUTCMinutes() >= 17 * 60 + 30;   // from 17:30 a first scan means leaving
+  { const ist = new Date(Date.now() + 19800000), late = ist.getUTCHours() * 60 + ist.getUTCMinutes() >= 16 * 60 + 30;   // from 16:30 (19:30 end minus 3 hours) a first scan means leaving
     ok(late ? "a first look late in the day is a check-out, not a login" : "the first look is the login", late ? cki.body?.kind === "out" && cki.body.noMorningCheckin === true : cki.body?.kind === "in" && /^\d\d:\d\d$/.test(cki.body.inTime)); }
   ok("a stranger is not recognised", (await call("POST", "/api/kiosk/checkin", { descriptor: fdesc(50) }, kdev.body.key)).body?.matched === false);
   { // clinic location limit
@@ -539,6 +539,10 @@ try {
       ok("v2: person B is recognised as B, not A", r2.matched === true && r2.name === pb.name, JSON.stringify(r2));
       const r3 = await sc2(fx("group.jpg"), D, "09:14");
       ok("v2: a group is never marked", r3.matched === false && r3.why === "multiple", JSON.stringify(r3));
+      const late1 = await sc2(fx("b4.jpg"), "2026-02-11", "16:50");
+      ok("first look at 4:50 PM with no morning scan is a logout (Out Time only), not a late arrival", late1.matched === true && late1.kind === "out" && late1.noMorningCheckin === true, JSON.stringify(late1));
+      const mid1 = await sc2(fx("a6.jpg"), "2026-02-12", "14:50");
+      ok("first look at 2:50 PM is still an arrival (Half day)", mid1.matched === true && mid1.kind === "in", JSON.stringify(mid1));
       const ml = (await call("GET", `/api/kiosk/log?date=${today2}`, null, admin)).body;
       ok("v2: the log keeps a match percentage", Array.isArray(ml));
       await call("DELETE", `/api/kiosk/enroll/${pa.id}`, null, admin); await call("DELETE", `/api/kiosk/enroll/${pb.id}`, null, admin);
