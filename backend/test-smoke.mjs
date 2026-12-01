@@ -548,6 +548,15 @@ try {
       await call("DELETE", `/api/kiosk/enroll/${pa.id}`, null, admin); await call("DELETE", `/api/kiosk/enroll/${pb.id}`, null, admin);
     }
   }
+  { // clinic place from a Google Maps link
+    const rs = async (text) => call("POST", "/api/kiosk/geo/resolve", { text }, admin);
+    const a1 = await rs("17.44012, 78.34891"); ok("map link: plain latitude, longitude is read", a1.status === 200 && Math.abs(a1.body.lat - 17.44012) < 1e-9 && Math.abs(a1.body.lng - 78.34891) < 1e-9, JSON.stringify(a1.body));
+    const a2 = await rs("https://www.google.com/maps/place/My+Home+Bhooja/@17.4400,78.3480,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x1!8m2!3d17.44123!4d78.34987"); ok("map link: the place pin is used, not the screen centre", a2.status === 200 && a2.body.lat === 17.44123 && a2.body.lng === 78.34987, JSON.stringify(a2.body));
+    const a3 = await rs("https://www.google.com/maps?q=17.5,78.4"); ok("map link: ?q=lat,lng is read", a3.status === 200 && a3.body.lat === 17.5 && a3.body.lng === 78.4);
+    ok("map link: a link to any other site is refused", (await rs("https://evil.example.com/maps/@17.1,78.1")).status === 400);
+    ok("map link: plain text is refused", (await rs("My Home Bhooja Hitech City")).status === 400);
+    ok("map link: staff cannot use it", (await call("POST", "/api/kiosk/geo/resolve", { text: "17.1, 78.1" }, stoken)).status === 403);
+  }
   { // Google Drive backup
     let d0 = (await call("GET", "/api/admin/drive", null, admin)).body;
     ok("drive: starts not connected", d0.hasKeys === false && d0.connected === false);

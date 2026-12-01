@@ -243,6 +243,31 @@ function geoCfg() { // one or more clinic places (e.g. two buildings), all shari
 const metres = (la1, lo1, la2, lo2) => { const R = 6371000, r = (x) => (x * Math.PI) / 180, a = Math.sin(r(la2 - la1) / 2) ** 2 + Math.cos(r(la1)) * Math.cos(r(la2)) * Math.sin(r(lo2 - lo1) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(a)); };
 const geoOut = (g) => ({ on: g.on, points: g.points, radius: g.radius });
 router.get("/geo", requireAuth, requirePermission("staff:manage"), (req, res) => res.json(geoOut(geoCfg())));
+// Turn a Google Maps link (or plain "lat, lng") into a map point. Short links (maps.app.goo.gl) are followed, but only to Google's own addresses.
+const MAPS_HOST = /^(?:www\.)?(?:google\.[a-z.]+|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl|g\.co)$/i;
+async function resolveMapPoint(text) {
+  text = String(text || "").trim();
+  const plain = /^(-?\d{1,3}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)$/.exec(text);
+  if (plain) return { lat: Number(plain[1]), lng: Number(plain[2]) };
+  let url = text;
+  for (let hop = 0; hop < 5; hop++) {
+    let u; try { u = new URL(url); } catch { throw new Error("Paste a Google Maps link, or the latitude and longitude like 17.4401, 78.3489"); }
+    if (u.protocol !== "https:" || !MAPS_HOST.test(u.hostname)) throw new Error("Paste a Google Maps link, or the latitude and longitude like 17.4401, 78.3489");
+    if (/^(?:maps\.app\.goo\.gl|goo\.gl|g\.co)$/i.test(u.hostname)) { // short link: ask Google where it leads
+      const r = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(8000) }).catch(() => null);
+      const loc = r?.headers.get("location"); if (!loc) throw new Error("That short link could not be opened. Open it in Google Maps, copy the long address from the browser, and paste that.");
+      url = new URL(loc, u).toString(); continue;
+    }
+    const d = decodeURIComponent(u.toString()), m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(d) || /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(d) || /[?&](?:q|ll|query|center|destination)=(-?\d+\.\d+)[, +]+(-?\d+\.\d+)/.exec(d);
+    if (!m) throw new Error("No map point found in that link. In Google Maps, tap the place, then Share, then Copy link.");
+    return { lat: Number(m[1]), lng: Number(m[2]) };
+  }
+  throw new Error("That link could not be read");
+}
+router.post("/geo/resolve", requireAuth, requirePermission("staff:manage"), async (req, res) => {
+  try { const pt = await resolveMapPoint(req.body?.text); if (!(Math.abs(pt.lat) <= 90 && Math.abs(pt.lng) <= 180)) throw new Error("That is not a valid map point"); res.json(pt); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
 router.put("/geo", requireAuth, requirePermission("staff:manage"), (req, res) => {
   const { lat, lng, name, remove, radius, on } = req.body || {};
   const set = db.prepare("INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");

@@ -240,6 +240,7 @@ export const api = {
   saveKioskPhone: (id, body) => req(`/api/kiosk/phones/${id}`, { method: "PUT", body }),
   revokeKioskDevice: (id) => req(`/api/kiosk/devices/${id}`, { method: "DELETE" }),
   kioskGeo: () => req("/api/kiosk/geo"),
+  resolveMapPoint: (text) => req("/api/kiosk/geo/resolve", { method: "POST", body: { text } }),
   saveKioskGeo: (body) => req("/api/kiosk/geo", { method: "PUT", body }),
   undoKioskCheckin: (id) => req(`/api/kiosk/log/${id}/undo`, { method: "POST" }),
   kioskLog: (date) => req(`/api/kiosk/log?date=${date}`),

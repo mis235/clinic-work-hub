@@ -197,7 +197,12 @@ function FacePanel({ date, people, isAdmin, flash }) {
   const [geo, setGeo] = useState(null), [geoBusy, setGeoBusy] = useState(false);
   useEffect(() => { if (isAdmin) api.kioskGeo().then(setGeo).catch(() => {}); }, [isAdmin]);
   const saveGeo = async (body) => { try { setGeo(await api.saveKioskGeo(body)); flash("Saved"); } catch (e) { flash(e.message); } };
-  const [placeName, setPlaceName] = useState("");
+  const [placeName, setPlaceName] = useState(""), [mapLink, setMapLink] = useState("");
+  const addFromLink = async () => {
+    if (!placeName.trim()) { flash("Type the place name first, for example My Home Bhooja"); return; }
+    try { const pt = await api.resolveMapPoint(mapLink); await saveGeo({ name: placeName.trim(), lat: pt.lat, lng: pt.lng, on: true }); setPlaceName(""); setMapLink(""); } catch (e) { flash(e.message); }
+  };
+  const near = (i) => geo.points.find((q, j) => j !== i && Math.hypot((q.lat - geo.points[i].lat) * 111000, (q.lng - geo.points[i].lng) * 111000 * Math.cos((q.lat * Math.PI) / 180)) < 40);
   const setHere = () => {
     if (!navigator.geolocation) { flash("This device cannot share its location"); return; }
     if (!placeName.trim()) { flash("Type the place name first, for example Road No. 7"); return; }
@@ -227,10 +232,14 @@ function FacePanel({ date, people, isAdmin, flash }) {
           <div className="title">Attendance Locations</div>
           <div className="task-row"><div><div className="title">{geo.on ? "Location limit is ON" : "Location limit is OFF"}</div><div className="meta">{geo.points.length ? `${geo.points.length} place${geo.points.length === 1 ? "" : "s"} saved · within ${geo.radius} m of each` : "No place saved yet"}</div></div>
             {geo.points.length > 0 && <button className="btn btn-outline btn-sm" onClick={() => saveGeo({ on: !geo.on })}>{geo.on ? "Turn off" : "Turn on"}</button>}</div>
-          {geo.points.map((p, i) => <div key={i} className="task-row"><div className="title">{p.name}</div><button className="btn btn-ghost btn-sm" onClick={() => saveGeo({ remove: i })}>Remove</button></div>)}
+          {geo.points.map((p, i) => <div key={i} className="task-row"><div><div className="title">{p.name}</div><div className="meta"><a href={`https://www.google.com/maps?q=${p.lat},${p.lng}`} target="_blank" rel="noreferrer">{p.lat.toFixed(5)}, {p.lng.toFixed(5)} · View on map</a>{near(i) && <span className="badge overdue" style={{ marginLeft: 8 }}>Same spot as {near(i).name}</span>}</div></div><button className="btn btn-ghost btn-sm" onClick={() => saveGeo({ remove: i })}>Remove</button></div>)}
           <div className="task-row" style={{ gap: 8, flexWrap: "wrap" }}>
             <input className="field" style={{ flex: 1, minWidth: 180 }} value={placeName} onChange={(e) => setPlaceName(e.target.value)} placeholder="Place name, e.g. Road No. 3 (Jains Shantkunj)" />
             <button className="btn btn-primary btn-sm" disabled={geoBusy} onClick={setHere}>{geoBusy ? "Getting location…" : "Add this place"}</button>
+          </div>
+          <div className="task-row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <input className="field" style={{ flex: 1, minWidth: 180 }} value={mapLink} onChange={(e) => setMapLink(e.target.value)} placeholder="Or paste a Google Maps link for the place name above" />
+            <button className="btn btn-outline btn-sm" disabled={!mapLink.trim()} onClick={addFromLink}>Add from map link</button>
           </div>
           {geo.points.length > 0 && <div className="task-row"><div className="meta">Allowed distance from each place</div>
             <select className="field" style={{ maxWidth: 140 }} value={geo.radius} onChange={(e) => saveGeo({ radius: Number(e.target.value) })}>{[50, 100, 150, 200, 300, 500].map((n) => <option key={n} value={n}>{n} metres</option>)}</select></div>}
