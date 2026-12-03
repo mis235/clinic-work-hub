@@ -548,6 +548,29 @@ try {
       await call("DELETE", `/api/kiosk/enroll/${pa.id}`, null, admin); await call("DELETE", `/api/kiosk/enroll/${pb.id}`, null, admin);
     }
   }
+  { // calendar rules: week off, extra day, holiday
+    const peeps = allU.filter((u) => u.role === "staff" && ![mkd.body.id, faceOther.id].includes(u.id));
+    if (peeps.length >= 2) {
+      const [pa, pb] = peeps, M = "2026-01", dm = (n) => `${M}-${String(n).padStart(2, "0")}`;
+      for (const [u, d] of [[pa, 4], [pa, 7]]) await call("PUT", "/api/attendance/mark", { userId: u.id, date: dm(d), status: "P" }, admin);
+      let reg = (await call("GET", `/api/attendance/register?month=${M}`, null, admin)).body, ra = reg.rows.find((r) => r.id === pa.id), rb = reg.rows.find((r) => r.id === pb.id);
+      ok("calendar: a Sunday nobody came to is Week off for everyone", ra.days[10] === "W" && rb.days[10] === "W" && ra.notes[10].startsWith("Week off"), JSON.stringify([ra.days[10], rb.days[10]]));
+      ok("calendar: coming on a Sunday is an extra day; the others stay Week off", ra.days[3] === "P" && ra.notes[3].startsWith("Extra") && ra.extra === 1 && rb.days[3] === "W" && rb.extra === 0, JSON.stringify([ra.days[3], ra.notes[3], ra.extra, rb.days[3]]));
+      ok("calendar: a working day with someone present leaves the others unmarked", ra.days[6] === "P" && rb.days[6] === "", JSON.stringify([ra.days[6], rb.days[6]]));
+      ok("calendar: a working day nobody came to is a holiday for everyone", ra.days[7] === "HO" && rb.days[7] === "HO" && ra.notes[7].startsWith("Holiday"), JSON.stringify([ra.days[7], rb.days[7]]));
+      ok("calendar: a holiday is not counted as absent", ra.absent === 0 && rb.absent === 0 && ra.holidays >= 1);
+      await call("PUT", "/api/attendance/mark", { userId: pb.id, date: dm(8), status: "A" }, admin);
+      reg = (await call("GET", `/api/attendance/register?month=${M}`, null, admin)).body; ra = reg.rows.find((r) => r.id === pa.id); rb = reg.rows.find((r) => r.id === pb.id);
+      ok("calendar: a mark made by hand always wins", rb.days[7] === "A" && ra.days[7] === "HO", JSON.stringify([rb.days[7], ra.days[7]]));
+      const xr = await fetch(base + `/api/attendance/export?from=${M}&to=${M}`, { headers: { Authorization: `Bearer ${admin}` } });
+      const { default: ExcelJS } = await import("exceljs"), wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(await xr.arrayBuffer()));
+      const sm = wb.getWorksheet("Month summary"), head = sm.getRow(1).values.slice(1), row = sm.getRows(2, sm.rowCount - 1).find((r) => r.getCell(2).value === pa.name);
+      ok("calendar: the Excel sheet has Week off, Holiday and Extra days columns", head.includes("Holiday") && head.includes("Extra days") && row && Number(row.getCell(head.indexOf("Extra days") + 1).value) === 1, JSON.stringify(head));
+      const ds = wb.getWorksheet("Daily log"); let wk = false, ho = false; ds.eachRow((r) => { if (r.getCell(1).value === dm(11) && r.getCell(6).value === "Week off") wk = true; if (r.getCell(1).value === dm(12) && r.getCell(6).value === "Holiday") ho = true; });
+      ok("calendar: the daily log says Week off and Holiday", wk && ho);
+      for (const [u, d] of [[pa, 4], [pa, 7], [pb, 8]]) await call("PUT", "/api/attendance/mark", { userId: u.id, date: dm(d), status: "" }, admin);
+    }
+  }
   { // clinic place from a Google Maps link
     const rs = async (text) => call("POST", "/api/kiosk/geo/resolve", { text }, admin);
     const a1 = await rs("17.44012, 78.34891"); ok("map link: plain latitude, longitude is read", a1.status === 200 && Math.abs(a1.body.lat - 17.44012) < 1e-9 && Math.abs(a1.body.lng - 78.34891) < 1e-9, JSON.stringify(a1.body));

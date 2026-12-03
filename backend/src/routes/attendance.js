@@ -458,6 +458,28 @@ router.get("/late", requireAuth, requirePermission("attendance:view_all"), (req,
 router.get("/register", requireAuth, requirePermission("attendance:view_all"), (req, res) => registerFor(req, res, null));
 // Every person can see their own month: login/logout times, late minutes, fines.
 router.get("/mine", requireAuth, (req, res) => registerFor(req, res, req.user.userId));
+
+// ---- Calendar rules for the month register and the Excel sheet (shown automatically; nothing is saved, an explicit mark always wins) ----
+//  Week off day (Sunday unless att_weekoff says otherwise): nobody came -> everyone shows Week off. Somebody came -> that person is an EXTRA day, the rest stay Week off.
+//  Any other finished day on which nobody at all came (and attendance was already in use) -> Holiday / festival for everyone.
+export function calendarRules(month, staffIds) {
+  const [y, m] = month.split("-").map(Number), n = new Date(y, m, 0).getDate(), now = istToday();
+  const off = String(db.prepare("SELECT value FROM app_settings WHERE key = 'att_weekoff'").get()?.value ?? "0").split(",").map((x) => x.trim());
+  const first = db.prepare("SELECT MIN(mark_date) d FROM attendance_marks WHERE status IN ('P','L','H')").get()?.d || "9999-12-31";
+  const came = new Map(db.prepare("SELECT mark_date, COUNT(DISTINCT user_id) n FROM attendance_marks WHERE substr(mark_date,1,7) = ? AND status IN ('P','L','H') GROUP BY mark_date").all(month).map((r) => [r.mark_date, r.n]));
+  const events = db.prepare("SELECT title, event_type, event_date, recurring FROM clinic_events WHERE event_type IN ('holiday','festival')").all();
+  const days = {};
+  for (let d = 1; d <= n; d++) {
+    const date = `${month}-${String(d).padStart(2, "0")}`;
+    if (date > now) continue;
+    const isOff = off.includes(String(new Date(date + "T00:00:00Z").getUTCDay())), worked = (came.get(date) || 0) > 0;
+    const ev = events.find((e) => (e.recurring ? e.event_date === date.slice(5) : e.event_date === date));
+    if (worked) { if (isOff || ev) days[date] = { kind: isOff ? "W" : "", extra: true, name: ev?.title || "" }; continue; }
+    if (isOff) days[date] = { kind: "W", name: ev?.title || "" };
+    else if ((date < now || ev) && (date >= first || ev)) days[date] = { kind: "HO", name: ev?.title || "" };
+  }
+  return days;
+}
 function registerFor(req, res, onlyUser) {
   const now = istToday();
   const month = /^\d{4}-\d{2}$/.test(req.query.month || "") ? req.query.month : now.slice(0, 7);
@@ -471,24 +493,28 @@ function registerFor(req, res, onlyUser) {
   const tby = new Map(marks.map((r) => [r.user_id + "|" + r.mark_date, r]));
   const fines = db.prepare("SELECT user_id, COALESCE(SUM(amount),0) AS total, COUNT(*) AS n FROM fines WHERE substr(fine_date,1,7) = ? GROUP BY user_id").all(month);
   const fineBy = new Map(fines.map((f) => [f.user_id, f]));
+  const cal0 = calendarRules(month, staff.map((u) => u.id));
   const rows = staff.map((u) => {
     const c = { P: 0, L: 0, H: 0, LV: 0, A: 0, W: 0 };
-    const days = [], times = []; let lateMinutes = 0;
+    const days = [], times = [], notes = []; let lateMinutes = 0, extra = 0, holidays = 0;
     for (let d = 1; d <= daysInMonth; d++) {
       const date = `${month}-${String(d).padStart(2, "0")}`;
-      const st = by.get(u.id + "|" + date) || "";
-      if (st) c[st]++;
-      days.push(st);
+      const mark = by.get(u.id + "|" + date) || "", cal = cal0[date];
+      let st = mark, note = "";
+      if (!mark && cal) { st = cal.kind; note = cal.kind === "HO" ? `Holiday${cal.name ? ": " + cal.name : " (nobody came)"}` : `Week off${cal.name ? ": " + cal.name : ""}`; }
+      if (mark && cal?.extra && ["P", "L", "H"].includes(mark)) { extra++; note = `Extra day: worked on a ${cal.name ? cal.name : "week off"}`; }
+      if (st === "HO") holidays++; else if (st) c[st]++;
+      days.push(st); notes.push(note);
       const t = tby.get(u.id + "|" + date);
       let late = 0;
       if (t?.in_time) { late = Math.max(0, mm(t.in_time) - mm(shiftWindow(u.id, date).start)); if (!isLateArrival(u.id, date, t.in_time)) late = 0; lateMinutes += late; }
       times.push(t && (t.in_time || t.out_time) ? { i: t.in_time || "", o: t.out_time || "", l: late, r: t.late_reason || "" } : null);
     }
     const f = fineBy.get(u.id);
-    return { ...u, shift: fmtRange(shiftOn(u.id, now)), days, times, lateMinutes, present: c.P + c.L + c.H * 0.5, late: c.L, absent: c.A, leave: c.LV, fine_count: f?.n || 0, fine_total: f?.total || 0 };
+    return { ...u, shift: fmtRange(shiftOn(u.id, now)), days, times, notes, extra, weekoff: c.W, holidays, lateMinutes, present: c.P + c.L + c.H * 0.5, late: c.L, absent: c.A, leave: c.LV, fine_count: f?.n || 0, fine_total: f?.total || 0 };
   });
   const st = (k, d) => Number(db.prepare("SELECT value FROM app_settings WHERE key = ?").get(k)?.value || d);
-  res.json({ month, daysInMonth, today: now, upcoming: onlyUser ? upcomingFor(onlyUser, 7) : undefined, labels: MARKS, rows, rule: { grace: st("late_grace_min", 15), limit: st("late_limit", 3), fine: st("late_fine", 100) } });
+  res.json({ month, daysInMonth, today: now, upcoming: onlyUser ? upcomingFor(onlyUser, 7) : undefined, labels: { ...MARKS, HO: "Holiday" }, rows, rule: { grace: st("late_grace_min", 15), limit: st("late_limit", 3), fine: st("late_fine", 100) } });
 }
 
 // Download the month as an Excel sheet: every person, every day: status, login time, logout time, hours.
@@ -506,23 +532,28 @@ router.get("/export", requireAuth, requirePermission("attendance:view_all"), asy
   const ws = wb.addWorksheet("Daily log");
   ws.columns = [["Date", 12], ["Employee code", 14], ["Name", 24], ["Department", 18], ["Designation", 24], ["Status", 16], ["Login time", 11], ["Logout time", 11], ["Hours", 8], ["Note", 28]].map(([header, width]) => ({ header, width }));
   const sm = wb.addWorksheet("Month summary");
-  sm.columns = [["Month", 10], ["Name", 24], ["Department", 18], ["Present", 9], ["Late", 7], ["Half day", 9], ["Leave", 8], ["Absent", 8], ["Week off", 9], ["Not marked", 11], ["Total hours", 11], ["Fines (Rs)", 11]].map(([header, width]) => ({ header, width }));
+  sm.columns = [["Month", 10], ["Name", 24], ["Department", 18], ["Present", 9], ["Late", 7], ["Half day", 9], ["Leave", 8], ["Absent", 8], ["Week off", 9], ["Holiday", 9], ["Extra days", 10], ["Not marked", 11], ["Total hours", 11], ["Fines (Rs)", 11]].map(([header, width]) => ({ header, width }));
   for (const month of months) {
     const [y, m] = month.split("-").map(Number);
     const last = month > now.slice(0, 7) ? 0 : Math.min(new Date(y, m, 0).getDate(), month === now.slice(0, 7) ? Number(now.slice(8)) : 31);
     const marks = new Map(db.prepare("SELECT * FROM attendance_marks WHERE substr(mark_date,1,7) = ?").all(month).map((r) => [r.user_id + "|" + r.mark_date, r]));
     const fines = new Map(db.prepare("SELECT user_id, COALESCE(SUM(amount),0) t FROM fines WHERE substr(fine_date,1,7) = ? GROUP BY user_id").all(month).map((f) => [f.user_id, f.t]));
+    const cal0 = calendarRules(month, staff.map((u) => u.id));
     for (const u of staff) {
-      const c = { P: 0, L: 0, H: 0, LV: 0, A: 0, W: 0, none: 0 }; let hrs = 0;
+      const c = { P: 0, L: 0, H: 0, LV: 0, A: 0, W: 0, HO: 0, none: 0, extra: 0 }; let hrs = 0;
       for (let d = 1; d <= last; d++) {
         const date = `${month}-${String(d).padStart(2, "0")}`;
-        const r = marks.get(u.id + "|" + date);
+        const r = marks.get(u.id + "|" + date), cal = cal0[date];
         const h = hoursBetween(r?.in_time, r?.out_time);
         if (h) hrs += h;
-        c[r?.status || "none"]++;
-        ws.addRow([date, u.employee_code || "", u.name, u.department || "", u.designation || "", r ? MARKS[r.status] : "Not marked", r?.in_time || "", r?.out_time || "", h ?? "", r?.note || ""]);
+        let label = "Not marked", note = r?.note || "";
+        if (r) { label = MARKS[r.status]; c[r.status]++; if (cal?.extra && ["P", "L", "H"].includes(r.status)) { c.extra++; note = note ? note + " · Extra day" : "Extra day (worked on a week off / holiday)"; } }
+        else if (cal?.kind === "W") { label = "Week off"; c.W++; note = cal.name || note; }
+        else if (cal?.kind === "HO") { label = "Holiday"; c.HO++; note = cal.name || "Nobody came"; }
+        else c.none++;
+        ws.addRow([date, u.employee_code || "", u.name, u.department || "", u.designation || "", label, r?.in_time || "", r?.out_time || "", h ?? "", note]);
       }
-      sm.addRow([month, u.name, u.department || "", c.P, c.L, c.H, c.LV, c.A, c.W, c.none, Math.round(hrs * 10) / 10, fines.get(u.id) || 0]);
+      sm.addRow([month, u.name, u.department || "", c.P, c.L, c.H, c.LV, c.A, c.W, c.HO, c.extra, c.none, Math.round(hrs * 10) / 10, fines.get(u.id) || 0]);
     }
   }
   for (const sh of [ws, sm]) { sh.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } }; sh.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF6D4AFF" } }; sh.views = [{ state: "frozen", ySplit: 1 }]; }

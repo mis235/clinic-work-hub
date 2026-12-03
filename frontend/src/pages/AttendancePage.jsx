@@ -40,6 +40,8 @@ export default function AttendancePage({ user, onLogout, onBack }) {
   async function markAll(status) {
     try { const r = await api.markAttendanceDay(date, status); flash(`${r.marked} people marked.`); load(); } catch (e) { flash(e.message); }
   }
+  const pickMonth = (m) => setDate(m >= todayIST().slice(0, 7) ? todayIST() : m + "-01"); // the register, the late list, fines and the download all follow this month
+  const goMonth = (n) => { const d = new Date(month + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); pickMonth(d.toISOString().slice(0, 7)); };
   const [dlBusy, setDlBusy] = useState(false);
   const monthsAgo = (n) => { const d = new Date(Date.now() + 19800000); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7); };
   const [expFrom, setExpFrom] = useState(""), [expTo, setExpTo] = useState("");
@@ -86,9 +88,14 @@ export default function AttendancePage({ user, onLogout, onBack }) {
       {tab === "register" && (!reg ? <div className="empty">Loading…</div> : (
         <div className="card" style={{ overflowX: "auto" }}>
           <div className="row" style={{ justifyContent: "space-between", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
-            <div className="meta">{reg.month}</div>
+            <div className="row" style={{ gap: 6, alignItems: "center" }}>
+              <button className="btn btn-outline btn-sm" aria-label="Previous month" onClick={() => goMonth(-1)}>‹</button>
+              <input className="field" type="month" style={{ width: 160 }} value={month} max={todayIST().slice(0, 7)} onChange={(e) => e.target.value && pickMonth(e.target.value)} />
+              <button className="btn btn-outline btn-sm" aria-label="Next month" disabled={month >= todayIST().slice(0, 7)} onClick={() => goMonth(1)}>›</button>
+              <b style={{ marginLeft: 6 }}>{new Date(month + "-01T00:00:00Z").toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })}</b>
+            </div>
             <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <button className="btn btn-outline btn-sm" disabled={dlBusy} onClick={() => download(month, month)}>{dlBusy ? "Preparing…" : "⬇ This month (Excel)"}</button>
+              <button className="btn btn-primary btn-sm" disabled={dlBusy} onClick={() => download(month, month)}>{dlBusy ? "Preparing…" : "⬇ Download this month"}</button>
               <button className="btn btn-outline btn-sm" disabled={dlBusy} onClick={() => download(monthsAgo(2), monthsAgo(0))}>⬇ Last 3 months</button>
               <span className="meta">or from</span>
               <input className="field" type="month" style={{ width: 150 }} value={expFrom} onChange={(e) => setExpFrom(e.target.value)} />
@@ -98,7 +105,7 @@ export default function AttendancePage({ user, onLogout, onBack }) {
             </div>
           </div>
           <table className="reg-table">
-            <thead><tr><th>Staff</th>{Array.from({ length: reg.daysInMonth }, (_, i) => <th key={i}>{i + 1}</th>)}<th>Pres</th><th>Late</th><th>Late min</th><th>Abs</th><th>Leave</th><th>Fines</th></tr></thead>
+            <thead><tr><th>Staff</th>{Array.from({ length: reg.daysInMonth }, (_, i) => <th key={i}>{i + 1}</th>)}<th>Pres</th><th>Extra</th><th>Late</th><th>Late min</th><th>Abs</th><th>Leave</th><th>Off</th><th>Fines</th></tr></thead>
             <tbody>{reg.rows.map((r) => (
               <tr key={r.id}><td className="nm">{r.name}{r.shift && <div className="meta">{r.shift}</div>}</td>
                 {r.days.map((d, i) => {
@@ -111,15 +118,17 @@ export default function AttendancePage({ user, onLogout, onBack }) {
                     else mark(r.id, day, CYCLE[(CYCLE.indexOf(d) + 1) % CYCLE.length]);
                   };
                   return (
-                    <td key={i} className={`c-${d || "x"} ${future ? "" : "clk"}`} onClick={onClick} title={t ? `In ${t.i || "-"} · Out ${t.o || "-"}${t.l ? ` · Late ${t.l} min` : ""}${t.r ? ` · Reason: ${t.r}` : ""}` : ""}>
-                      <div>{d === "LV" ? "Lv" : d}{t?.l ? <span className="reg-late"> +{t.l}m</span> : null}</div>
+                    <td key={i} className={`c-${d || "x"} ${future ? "" : "clk"}`} onClick={onClick} title={[t ? `In ${t.i || "-"} · Out ${t.o || "-"}${t.l ? ` · Late ${t.l} min` : ""}${t.r ? ` · Reason: ${t.r}` : ""}` : "", r.notes?.[i] || ""].filter(Boolean).join(" · ")}>
+                      <div>{d === "LV" ? "Lv" : d === "HO" ? "Hol" : d}{t?.l ? <span className="reg-late"> +{t.l}m</span> : null}</div>
+                      {r.notes?.[i]?.startsWith("Extra") && <div className="reg-extra">Extra</div>}
                       {t && <div className="reg-time">{t.i ? short(t.i) : "–"}</div>}
                       {t && <div className="reg-time out">{t.o ? short(t.o) : "–"}</div>}
                     </td>);
                 })}
-                <td><b>{r.present}</b></td><td>{r.late || ""}</td><td>{r.lateMinutes || ""}</td><td>{r.absent || ""}</td><td>{r.leave || ""}</td><td>{r.fine_total ? "₹" + r.fine_total : ""}</td></tr>
+                <td><b>{r.present}</b></td><td>{r.extra || ""}</td><td>{r.late || ""}</td><td>{r.lateMinutes || ""}</td><td>{r.absent || ""}</td><td>{r.leave || ""}</td><td>{r.weekoff || ""}</td><td>{r.fine_total ? "₹" + r.fine_total : ""}</td></tr>
             ))}</tbody>
           </table>
+          <div className="reg-legend"><span><i style={{ background: "#eef0f4" }} />Off: week off (Sunday), nobody came</span><span><i style={{ background: "#fff4d6" }} />Hol: holiday, nobody came</span><span><i style={{ background: "#7c4dff" }} />Extra: came on a week off or holiday</span></div>
         </div>
       ))}
 
