@@ -28,6 +28,8 @@ export default function ChecklistDashboard({ user }) {
   const loadPush = () => isAdmin && api.checklistPush().then((r) => { setPush(r); setPushUrl(r.url || ""); }).catch(() => {});
   useEffect(() => { loadPush(); }, []);
   async function savePush() { setBusy(true); setMsg(""); try { await api.saveChecklistPush(pushUrl, pushKey || undefined); setMsg("Saved."); loadPush(); } catch (e) { setMsg(e.message); } setBusy(false); }
+  async function copyScript() { try { const r = await api.checklistPushScript(); await navigator.clipboard.writeText(r.script); setMsg("Script copied. Paste it in a new Apps Script project."); } catch (e) { setMsg(e.message || "Could not copy"); } }
+  async function sendMissing() { setBusy(true); setMsg(""); try { const r = await api.pushMissingChecklists(); setMsg(r.sent || r.left ? `Sent ${r.sent} checklist${r.sent === 1 ? "" : "s"} to the Google Sheet${r.left ? `, ${r.left} still waiting${r.error ? ` (${r.error})` : ""}` : ""}.` : "Nothing waiting: every app checklist is already in the sheet."); } catch (e) { setMsg(e.message); } loadPush(); setBusy(false); }
   async function testPush() { setBusy(true); setMsg(""); try { await api.testChecklistPush(); setMsg("Test row sent. Look at the bottom of your Google Sheet."); } catch (e) { setMsg(e.message); } loadPush(); setBusy(false); }
 
   const load = () => api.checklistDashboard(date, 14).then((r) => { setD(r); setErr(""); }).catch((e) => setErr(e.message));
@@ -131,6 +133,32 @@ export default function ChecklistDashboard({ user }) {
         </div>
       </div>
 
+      {isAdmin && (
+        <details className="card" style={{ marginBottom: 16 }} open={!!push && (!push.url || push.status?.ok === false || push.unsent > 0)}>
+          <summary className="title" style={{ cursor: "pointer" }}>Google Checklist Dashboard link {push && <span className="meta">— {!push.url ? "not connected: app checklists are NOT going to the Google dashboard" : push.status?.ok === false ? `last send failed: ${push.status.error}` : push.unsent ? `${push.unsent} app checklist${push.unsent === 1 ? "" : "s"} not in the sheet yet` : "connected, every app checklist is in the sheet"}</span>}</summary>
+          <div className="meta" style={{ margin: "8px 0" }}>Every checklist submitted in the app is added as a row to the Google checklist sheet, so the Apps Script Checklist Dashboard shows it too. Anything that was not sent is sent again by itself every 10 minutes.</div>
+          <ol className="meta" style={{ paddingLeft: 18, lineHeight: 1.7 }}>
+            <li>Sheet the dashboard reads: <b>{push?.sheetLink ? "saved" : "not saved yet"}</b>{!push?.sheetLink && " — paste the Google Sheet link below first, so the script knows where to write."}</li>
+            <li>Press <b>Copy script</b>, open <b>script.google.com → New project</b>, delete what is there, paste, Save.</li>
+            <li><b>Deploy → New deployment → Web app</b>, Execute as <b>Me</b>, Who has access <b>Anyone</b> → Deploy → allow access.</li>
+            <li>Copy the <b>/exec</b> link it shows (not the <code>?dashboard=1</code> link), paste it below, Save, then <b>Send test row</b>.</li>
+            <li>Press <b>Send checklists not yet in the sheet</b> once, to fill in the past days.</li>
+          </ol>
+          <label className="field-label">Google Sheet the dashboard reads (link from the address bar)</label>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+            <input className="field" style={{ flex: 1, minWidth: 240 }} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=0" />
+            <button className="btn btn-outline btn-sm" disabled={busy} onClick={async () => { await saveSheet(); loadPush(); }}>Save sheet</button>
+          </div>
+          <label className="field-label">Web app link of the script (ends with /exec)</label>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input className="field" style={{ flex: 1, minWidth: 240 }} value={pushUrl} onChange={(e) => setPushUrl(e.target.value)} placeholder="https://script.google.com/macros/s/…/exec" />
+            <button className="btn btn-outline btn-sm" onClick={copyScript}>Copy script</button>
+            <button className="btn btn-primary btn-sm" disabled={busy} onClick={savePush}>Save</button>
+            <button className="btn btn-outline btn-sm" disabled={busy || !push?.url} onClick={testPush}>Send test row</button>
+            <button className="btn btn-outline btn-sm" disabled={busy || !push?.url} onClick={sendMissing}>Send checklists not yet in the sheet{push?.unsent ? ` (${push.unsent})` : ""}</button>
+          </div>
+          {msg && <div className="meta" style={{ marginTop: 8 }}><b>{msg}</b></div>}
+        </details>)}
       {canAssign && asg && (
         <details className="card" style={{ marginBottom: 16 }}>
           <summary className="title" style={{ cursor: "pointer" }}>Assign checklists</summary>

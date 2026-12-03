@@ -225,7 +225,9 @@ router.post("/progress", requireAuth, requirePermission("shiftchecklist:submit")
 // multipart/form-data: shift, items (JSON string [{section,text,done}]), metrics (JSON string, optional),
 // photoLiveTimestamp (string, captured client-side when the photo was taken), photo (file, optional).
 // ---- Send every submitted checklist to the Google Sheet too (through a small Google Apps Script link the admin pastes) ----
-const CLINIC_NAME = "Dr. Nishita's Clinic \u2014 Skin, Hair & Aesthetics";
+const CLINIC_NAME = "Dr. Nishita's Clinic — Skin, Hair & Aesthetics";
+try { db.exec("ALTER TABLE shift_checklist_submissions ADD COLUMN pushed_at TEXT"); } catch {}  // when this entry reached the Google Sheet (NULL = not yet)
+const pushKey = () => { let k = getSetting("checklist_push_key"); if (!k) { k = randomUUID().slice(0, 8); putSetting("checklist_push_key", k); } return k; };
 async function pushToSheet(row, staffName, email) {
   const url = getSetting("checklist_push_url"); if (!url) return { skipped: true };
   const set = (o) => putSetting("checklist_push_status", JSON.stringify({ at: new Date().toISOString(), ...o }));
@@ -233,26 +235,93 @@ async function pushToSheet(row, staffName, email) {
     const items = JSON.parse(row.items_json || "[]"); const groups = new Map();
     for (const i of items) { const k = i.section || "Checklist"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(`  [${i.done ? "DONE" : "PENDING"}] ${i.text}`); }
     const detail = [...groups].map(([k, v]) => `${k}:\n${v.join("\n")}`).join("\n");
-    const ist = new Date(Date.now() + 19800000).toISOString(); const [y, m, d] = ist.slice(0, 10).split("-");
+    // "Submitted At" = when the person pressed Submit (India time), not when it was sent, so late re-sends keep the right time.
+    const base = row.submitted_at ? new Date(String(row.submitted_at).replace(" ", "T") + "Z") : new Date();
+    const ist = new Date((isNaN(base) ? Date.now() : base.getTime()) + 19800000).toISOString(); const [y, m, d] = ist.slice(0, 10).split("-");
     const at = `${d}/${m}/${y} ${ist.slice(11, 19)}`;
-    const cells = [at, CLINIC_NAME, staffName, row.role_name, row.work_date, String(row.shift).split(KEY_SEP)[0], row.completed, row.total, row.completion_pct, detail, row.metrics_json || "", row.photo_path ? "Yes (in app)" : "", "", email || ""];
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ key: getSetting("checklist_push_key"), row: cells }), redirect: "follow", signal: AbortSignal.timeout(20000) });
+    let metrics = ""; try { const mo = JSON.parse(row.metrics_json || "null"); if (mo) metrics = Object.entries(mo).map(([k, v]) => `${k}: ${v}`).join("; "); } catch {}
+    const shiftName = String(row.shift).split(KEY_SEP)[0];
+    const cells = [at, CLINIC_NAME, staffName, row.role_name, row.work_date, shiftName, row.completed, row.total, row.completion_pct, detail, metrics, row.photo_path ? "Yes (in app)" : "", "Work Hub app", email || ""];
+    // "named" lets the Google script put each value under the column with the same heading, whatever order the sheet uses.
+    const named = { "Submitted At": at, "Clinic": CLINIC_NAME, "Staff Name": staffName, "Role": row.role_name, "Date": row.work_date, "Shift": shiftName, "Completed": row.completed, "Total": row.total, "Completion %": row.completion_pct, "Checklist Detail": detail, "Metrics": metrics, "Photo": row.photo_path ? "Yes (in app)" : "", "Source": "Work Hub app", "Email": email || "" };
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ key: getSetting("checklist_push_key"), row: cells, named }), redirect: "follow", signal: AbortSignal.timeout(20000) });
     const text = (await r.text()).slice(0, 200);
-    if (/^no\b/i.test(text.trim())) throw new Error("The secret word does not match the one in the Google script.");
-    if (!r.ok || /<html/i.test(text) && !/ok/i.test(text)) throw new Error(`The Google link answered with an error (${r.status}).`);
+    if (/^(no|wrong key)\b/i.test(text.trim())) throw new Error("The secret word does not match the one in the Google script. Copy the script from the app again.");
+    if (!r.ok || (/<html/i.test(text) && !/^ok/i.test(text.trim()))) throw new Error(r.status === 401 || r.status === 403 || /accounts\.google|signin/i.test(text) ? "Google asked for a sign-in. In Apps Script deploy the web app with Who has access: Anyone." : `The Google link answered with an error (${r.status}).`);
+    if (row.id) db.prepare("UPDATE shift_checklist_submissions SET pushed_at = datetime('now') WHERE id = ?").run(row.id);
     set({ ok: true }); return { ok: true };
   } catch (e) { set({ ok: false, error: e.message }); return { ok: false, error: e.message }; }
+}
+/** Sends every checklist filled in the app (from..to) that has not reached the Google Sheet yet. One at a time, oldest first. */
+let resending = false;
+export async function pushMissing(from, to) {
+  if (!getSetting("checklist_push_url") || resending) return { sent: 0, failed: 0, left: 0, skipped: true };
+  resending = true; let sent = 0, failed = 0, error = "";
+  try {
+    const rows = db.prepare(`SELECT s.*, u.name AS staff_name, u.email AS staff_email FROM shift_checklist_submissions s JOIN users u ON u.id = s.user_id
+      WHERE s.source != 'sheet' AND s.status = 'submitted' AND s.pushed_at IS NULL AND s.role_name != 'Test' AND s.work_date BETWEEN ? AND ? ORDER BY s.work_date, s.submitted_at`).all(from, to);
+    for (const r of rows) {
+      const out = await pushToSheet(r, r.staff_name || "", r.staff_email || "");
+      if (out.ok) sent++; else { failed++; error = out.error; if (failed >= 3) break; }   // Google is down or the link is wrong: stop and try again later
+    }
+    return { sent, failed, error, left: rows.length - sent };
+  } finally { resending = false; }
+}
+const unsentCount = (from, to) => db.prepare("SELECT COUNT(*) n FROM shift_checklist_submissions WHERE source != 'sheet' AND status = 'submitted' AND pushed_at IS NULL AND role_name != 'Test' AND work_date BETWEEN ? AND ?").get(from, to).n;
+const daysAgoIST = (n) => new Date(Date.now() + 19800000 - n * 86400000).toISOString().slice(0, 10);
+// The script the admin pastes into Google Apps Script. It writes into the same sheet tab the dashboard reads.
+function receiverScript() {
+  const link = getSetting("checklist_sheet_csv");
+  const id = /\/spreadsheets\/d\/([A-Za-z0-9_-]+)/.exec(link || "")?.[1] || "PASTE_THE_SHEET_ID_HERE";
+  const gid = /[#?&]gid=(\d+)/.exec(link || "")?.[1] || "0";
+  return `// Clinic Work Hub -> Checklist sheet. Checklists filled in the app are added as new rows,
+// so the Checklist Dashboard (Apps Script) shows them together with the Google form entries.
+// Paste into a NEW Apps Script project, Save, then Deploy -> New deployment -> Web app
+// (Execute as: Me, Who has access: Anyone). Copy the /exec link back into the Work Hub.
+var KEY = "${pushKey()}";
+var SHEET_ID = "${id}";   // the checklist log sheet (the one the dashboard reads)
+var TAB_GID = ${gid};     // the tab inside it (the number after gid= in the sheet's link)
+function norm_(s) { return String(s || "").toLowerCase().replace(/[^a-z%]/g, ""); }
+function doPost(e) {
+  var d = JSON.parse(e.postData.contents);
+  if (d.key !== KEY) return ContentService.createTextOutput("wrong key");
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheets().filter(function (s) { return s.getSheetId() == TAB_GID; })[0] || ss.getSheets()[0];
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var lastCol = Math.max(sh.getLastColumn(), 1);
+    var head = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+    var row = d.row;
+    if (d.named && head.join("") !== "") {
+      var byName = {}; Object.keys(d.named).forEach(function (k) { byName[norm_(k)] = d.named[k]; });
+      byName[norm_("Timestamp")] = byName[norm_("Timestamp")] || d.named["Submitted At"];
+      byName[norm_("Name")] = byName[norm_("Name")] || d.named["Staff Name"];
+      row = head.map(function (h) { var v = byName[norm_(h)]; return v === undefined ? "" : v; });
+    }
+    var at = sh.getLastRow() + 1;
+    sh.getRange(at, 1, 1, row.length).setValues([row]);
+    if (at > 2) sh.getRange(at - 1, 1, 1, row.length).copyFormatToRange(sh, 1, row.length, at, at);
+  } finally { lock.releaseLock(); }
+  return ContentService.createTextOutput("ok");
+}
+function doGet() { return ContentService.createTextOutput("ok"); }
+`;
 }
 router.get("/push", requireAuth, (req, res) => {
   if (req.user.roleName !== "admin") return res.status(403).json({ error: "Admin only" });
   let status = null; try { status = JSON.parse(getSetting("checklist_push_status") || "null"); } catch {}
-  res.json({ url: getSetting("checklist_push_url"), hasKey: !!getSetting("checklist_push_key"), status });
+  res.json({ url: getSetting("checklist_push_url"), hasKey: !!getSetting("checklist_push_key"), status, sheetLink: getSetting("checklist_sheet_csv"), unsent: unsentCount(daysAgoIST(90), daysAgoIST(0)) });
+});
+router.get("/push/script", requireAuth, (req, res) => {
+  if (req.user.roleName !== "admin") return res.status(403).json({ error: "Admin only" });
+  res.json({ script: receiverScript() });
 });
 router.put("/push", requireAuth, (req, res) => {
   if (req.user.roleName !== "admin") return res.status(403).json({ error: "Admin only" });
   const url = String(req.body?.url || "").trim();
   if (url && !/^https:\/\/script\.google\.com\/\S+\/exec$/.test(url)) return res.status(400).json({ error: "That is not a Google Apps Script web app link. It should end with /exec" });
-  putSetting("checklist_push_url", url); if (req.body?.key !== undefined) putSetting("checklist_push_key", String(req.body.key).trim());
+  if (/[?&]dashboard=1/.test(String(req.body?.url || ""))) return res.status(400).json({ error: "That is the dashboard link. Paste the link of the NEW script you deployed (it ends with /exec)." });
+  putSetting("checklist_push_url", url); if (req.body?.key !== undefined && String(req.body.key).trim()) putSetting("checklist_push_key", String(req.body.key).trim());
   res.json({ ok: true });
 });
 router.post("/push/test", requireAuth, async (req, res) => {
@@ -261,6 +330,17 @@ router.post("/push/test", requireAuth, async (req, res) => {
   if (r.skipped) return res.status(400).json({ error: "Save the Google link first." });
   if (!r.ok) return res.status(502).json({ error: r.error });
   res.json({ ok: true });
+});
+// Send the checklists that are not in the sheet yet (default: the last 90 days).
+router.post("/push/missing", requireAuth, async (req, res) => {
+  if (req.user.roleName !== "admin") return res.status(403).json({ error: "Admin only" });
+  if (!getSetting("checklist_push_url")) return res.status(400).json({ error: "Save the Google link first." });
+  const ok = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ""));
+  const from = ok(req.body?.from) ? req.body.from : daysAgoIST(90), to = ok(req.body?.to) ? req.body.to : daysAgoIST(0);
+  const r = await pushMissing(from, to);
+  if (r.skipped) return res.status(409).json({ error: "Already sending, try again in a minute." });
+  if (!r.sent && r.failed) return res.status(502).json({ error: r.error });
+  res.json(r);
 });
 
 router.post("/submit", requireAuth, requirePermission("shiftchecklist:submit"), upload.single("photo"), async (req, res) => {

@@ -8,7 +8,7 @@ import { stampPayslip, syncLateFines } from "./routes/leave.js";
 import { autoMarkLeave } from "./routes/attendance.js";
 import { staffMessagesOn } from "./engage.js";
 import { sendEmail, isEmailConfigured, payslipCc } from "./email.js";
-import { syncChecklistSheet } from "./routes/shiftChecklist.js";
+import { syncChecklistSheet, pushMissing } from "./routes/shiftChecklist.js";
 import { generatePayslipPdf, computeNet } from "./payslip-pdf.js";
 import { randomUUID } from "node:crypto";
 import { pullDashboard } from "./routes/clinicAi.js";
@@ -132,6 +132,8 @@ export function startScheduledJobs() {
   cron.schedule("7 * * * *", () => { refreshHeavy().catch(() => {}); }, { timezone: "Asia/Kolkata" });
   cron.schedule("*/2 * * * *", () => { syncChecklistSheet().catch((e) => console.error("Checklist sync failed:", e.message)); });
   setTimeout(() => syncChecklistSheet().catch(() => {}), 20000).unref();
+  // App checklists that did not reach the Google Sheet (Google was slow, link saved later…) are sent again every 10 minutes.
+  cron.schedule("*/10 * * * *", () => { pushMissing(ist(7), ist()).catch(() => {}); }, { timezone: "Asia/Kolkata" });
 
   cron.schedule("* * * * *", () => { try { runAutoMessages(); } catch (e) { console.error("Auto messages:", e.message); } }, { timezone: "Asia/Kolkata" });
 

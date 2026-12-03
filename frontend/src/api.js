@@ -126,6 +126,8 @@ export const api = {
   checklistPush: () => req("/api/shift-checklist/push"),
   saveChecklistPush: (url, key) => req("/api/shift-checklist/push", { method: "PUT", body: { url, key } }),
   testChecklistPush: () => req("/api/shift-checklist/push/test", { method: "POST" }),
+  checklistPushScript: () => req("/api/shift-checklist/push/script"),
+  pushMissingChecklists: (from, to) => req("/api/shift-checklist/push/missing", { method: "POST", body: { from, to } }),
   syncChecklistSheet: () => req("/api/shift-checklist/sheet/sync", { method: "POST" }),
   deleteGenerated: (id) => req(`/api/doc-templates/generated/${id}`, { method: "DELETE" }),
 
