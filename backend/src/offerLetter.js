@@ -13,7 +13,7 @@
 //   [[if retention]] ... [[/if]]   keep these lines only when that value is filled in
 
 export const PLACEHOLDERS = [
-  ["name", "Staff name"], ["role", "Job role"], ["department", "Department"], ["address", "Address"],
+  ["name", "Staff name"], ["role", "Job role"], ["address", "Address"],
   ["date", "Letter date"], ["joining_date", "Joining date"], ["gross", "Gross salary"], ["net", "Net salary"],
   ["retention", "Retention bonus"], ["payout_day", "Salary day"], ["probation", "Probation (months)"], ["hours", "Working hours"], ["duties", "Duties list"],
 ];
@@ -34,8 +34,7 @@ We are pleased to formally offer you the position of {{role}} at Dr. Nishita's C
 
 **Offer Details:**
 - Job Title: {{role}}
-[[if department]]- Department: {{department}}
-[[/if]]- Working Hours / Shift Timings: {{hours}}
+- Working Hours / Shift Timings: {{hours}}
 - Salary Components:
   - Salary: {{gross}} per month (gross)
   - Net Monthly Salary: {{net}} per month

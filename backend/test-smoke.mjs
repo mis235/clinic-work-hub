@@ -553,12 +553,12 @@ try {
     ok("offer template: standard letter is there with placeholders", t0.isDefault && t0.text.includes("ANNEXURE") && t0.placeholders.some((p) => p.key === "gross"), JSON.stringify(Object.keys(t0)));
     const body = { candidateName: "Test Person", roleTitle: "Therapist", department: "Therapy", gross: "22000", retention: "2000", startDate: "2026-09-02", payoutDay: "10", probation: "3", hours: "9:30 AM to 7:00 PM (Monday to Saturday)", address: "Hyderabad", letterDate: "2026-10-09" };
     const l1 = (await call("POST", "/api/hr/offer-letters", body, admin)).body;
-    ok("offer letter: filled from the template (amounts, dates, probation)", l1.bodyText.includes("₹ 22,000") && l1.bodyText.includes("₹ 20,000") && l1.bodyText.includes("09/10/2026") && l1.bodyText.includes("02/09/2026") && l1.bodyText.includes("Department: Therapy") && l1.bodyText.includes("Working Hours / Shift Timings: 9:30 AM") && l1.bodyText.includes("Probation Period: 3 months") && !/\{\{|\[\[/.test(l1.bodyText), l1.bodyText.slice(0, 300));
+    ok("offer letter: filled from the template (amounts, dates, probation)", l1.bodyText.includes("₹ 22,000") && l1.bodyText.includes("₹ 20,000") && l1.bodyText.includes("09/10/2026") && l1.bodyText.includes("02/09/2026") && !l1.bodyText.includes("Department") && l1.bodyText.includes("Working Hours / Shift Timings: 9:30 AM") && l1.bodyText.includes("Probation Period: 3 months") && !/\{\{|\[\[/.test(l1.bodyText), l1.bodyText.slice(0, 300));
     ok("offer letter: has the letterhead page and 15 numbered terms", l1.html.includes("__LH__") && (l1.html.match(/<h2>/g) || []).length === 15 && l1.html.includes("ANNEXURE"));
     const l2 = (await call("POST", "/api/hr/offer-letters", { ...body, retention: "" }, admin)).body;
     ok("offer letter: no retention bonus -> those lines are left out", !l2.bodyText.includes("Retention") && (l2.html.match(/<h2>/g) || []).length === 14);
     const dr = (await call("POST", "/api/hr/offer-letters/draft", body, admin)).body;
-    ok("offer letter: draft has this person's details, ready to edit", dr.markup.includes("**Test Person**") && dr.markup.includes("Department: **Therapy**") && !dr.markup.includes("{{") && dr.html.includes("<h2>"));
+    ok("offer letter: draft has this person's details, ready to edit", dr.markup.includes("**Test Person**") && !dr.markup.includes("Department") && !dr.markup.includes("{{") && dr.html.includes("<h2>"));
     const edited = dr.markup.replace("Carry out the duties of the role with care and professionalism, according to clinic protocols", "Look after the laser room");
     const l4 = (await call("POST", "/api/hr/offer-letters", { ...body, editedText: edited }, admin)).body;
     ok("offer letter: edits made for one person are kept in that letter only", l4.bodyText.includes("Look after the laser room") && !l1.bodyText.includes("laser room"));

@@ -21,9 +21,6 @@ export default function OnboardingPage({ user, onLogout, onBack, onOpenProfile }
   const [wizard, setWizard] = useState(false);
   const [toast, setToast] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const isAdmin = user.role === "admin";
-  // Opens HR > Offer Letters with this person already chosen (their role, department and joining date are filled in there).
-  const offerFor = (id) => { try { sessionStorage.setItem("offerPrefill", JSON.stringify({ id })); } catch {} onBack("HR"); };
 
   const refresh = useCallback(() => {
     api.getOnboarding().then(setData).catch(() => setData({ docChecklist: [], people: [] }));
@@ -100,7 +97,6 @@ export default function OnboardingPage({ user, onLogout, onBack, onOpenProfile }
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                   <button className="btn btn-outline btn-sm" onClick={() => setOpen(open === p.id ? null : p.id)}>Documents {docsDone}/{data.docChecklist.length}</button>
-                  {isAdmin && <button className="btn btn-outline btn-sm" onClick={() => offerFor(p.id)}>Offer letter</button>}
                   <button className="btn btn-ghost btn-sm" onClick={() => full && setEditing(full)}>Edit details</button>
                   <button className="btn btn-ghost btn-sm" title="Reset PIN" onClick={() => setResetting(p)}><Icon name="key" size={14} /></button>
                 </div>
@@ -137,7 +133,7 @@ export default function OnboardingPage({ user, onLogout, onBack, onOpenProfile }
         {resetting && <ResetPinModal person={resetting} onClose={() => setResetting(null)} onDone={(m) => { flash(m); refresh(); }} />}
         {wizard && (
           <WizardModal shiftRoles={shiftRoles} managers={managers} departments={departments}
-            onClose={() => { setWizard(false); refresh(); }} onOpenProfile={onOpenProfile} onOfferLetter={isAdmin ? offerFor : null} />
+            onClose={() => { setWizard(false); refresh(); }} onOpenProfile={onOpenProfile} />
         )}
         {toast && <div className="toast">{toast}</div>}
       </main>
@@ -177,7 +173,7 @@ function ResetPinModal({ person, onClose, onDone }) {
 
 const STEPS = ["Personal details", "Employment", "Checklist role", "Emergency & access"];
 
-function WizardModal({ shiftRoles, managers, departments, onClose, onOpenProfile, onOfferLetter }) {
+function WizardModal({ shiftRoles, managers, departments, onClose, onOpenProfile }) {
   const [step, setStep] = useState(0);
   const [created, setCreated] = useState(null);
   const [err, setErr] = useState("");
@@ -214,8 +210,7 @@ function WizardModal({ shiftRoles, managers, departments, onClose, onOpenProfile
             <div className="kv"><span className="k">Sign in as</span><span className="v">{created.name}</span></div>
             <div className="kv"><span className="k">Temporary PIN</span><span className="v" style={{ fontSize: 18, letterSpacing: 4 }}>{f.pin}</span></div>
           </div>
-          {onOfferLetter && <div className="card flat" style={{ marginTop: 12 }}><div className="title">Next: the offer letter</div><div className="meta">Role, department and joining date are filled in for you. You can check and change the letter before it is made.</div><button className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={() => { onClose(); onOfferLetter(created.id); }}>Create offer letter</button></div>}
-          <div className="actions"><button className="btn btn-ghost" onClick={onClose}>Done</button><button className="btn btn-outline" onClick={() => { onClose(); onOpenProfile(created.id); }}>View profile</button></div>
+          <div className="actions"><button className="btn btn-ghost" onClick={onClose}>Done</button><button className="btn btn-primary" onClick={() => { onClose(); onOpenProfile(created.id); }}>View profile</button></div>
         </div>
       </div>
     );

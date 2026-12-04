@@ -14,8 +14,6 @@ import StaffImport from "../components/StaffImport.jsx";
 const DEPTS = ["Management", "Front Desk", "Therapist", "MDO", "Doctors", "Pharmacy", "Floor Coordinator", "Finance", "Supporting Staff"];
 
 export default function StaffAdminPage({ user, onLogout, onBack, onOpenProfile }) {
-  const [justAdded, setJustAdded] = useState(null); // the person who was just onboarded: offer a ready offer letter
-  const offerFor = (id) => { try { sessionStorage.setItem("offerPrefill", JSON.stringify({ id })); } catch {} onBack("HR"); };
   const [roster, setRoster] = useState(null);
   const [adding, setAdding] = useState(false);
   const [showRemoved, setShowRemoved] = useState(false);
@@ -175,19 +173,10 @@ export default function StaffAdminPage({ user, onLogout, onBack, onOpenProfile }
           </div>
         )}
 
-        {justAdded && (
-          <div className="card" style={{ position: "fixed", right: 24, bottom: 84, zIndex: 3100, maxWidth: 360, borderColor: "var(--primary)" }}>
-            <div className="title">{justAdded.name} is added</div>
-            <div className="meta">Next step: the offer letter. Role, department and joining date are filled in for you, and you can check and change the letter before it is made.</div>
-            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-              <button className="btn btn-primary btn-sm" onClick={() => offerFor(justAdded.id)}>Create offer letter</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => setJustAdded(null)}>Later</button>
-            </div>
-          </div>)}
         {toast && <div className="toast">{toast}</div>}
         {faceFor && <FaceEnrollModal person={faceFor} onClose={() => setFaceFor(null)} onDone={(m) => { setFaceFor(null); flash(m); loadFaces(); }} />}
         {adding && <AddStaffModal departments={allDepts} shiftRoles={shiftRoles} onClose={() => setAdding(false)}
-          onDone={(m, created) => { setAdding(false); flash(m); refresh(); if (created?.id && user.role === "admin") setJustAdded({ id: created.id, name: created.name || m.split(" added")[0] }); }} />}
+          onDone={(m) => { setAdding(false); flash(m); refresh(); }} />}
         {editing && (
           <StaffEditModal showAccess staff={editing} shiftRoles={shiftRoles} managers={managers} departments={allDepts} onClose={() => setEditing(null)} onPhoto={() => { setPhotoVer(Date.now()); refresh(); }}
             onSave={async (payload) => {
