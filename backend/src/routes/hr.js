@@ -8,6 +8,7 @@ import db from "../db.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
 import { sopsForRole } from "./policies.js";
 import { greetingFor, quoteFor } from "../quotes.js";
+import { DEFAULT_TEMPLATE, PLACEHOLDERS, SAMPLE, renderLetter } from "../offerLetter.js";
 
 const router = Router();
 
@@ -160,22 +161,79 @@ router.get("/offer-letters", requireAuth, requirePermission("staff:manage"), (re
   res.json(db.prepare("SELECT * FROM offer_letters ORDER BY created_at DESC").all());
 });
 
+try { for (const [c, d] of [["body_html", "body_html TEXT"], ["data_json", "data_json TEXT"]]) if (!db.prepare("PRAGMA table_info(offer_letters)").all().some((x) => x.name === c)) db.exec(`ALTER TABLE offer_letters ADD COLUMN ${d}`); } catch {}
+db.exec("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)");
+const getTemplate = () => db.prepare("SELECT value FROM app_settings WHERE key = 'offer_template'").get()?.value || "";
+const LH = (html) => html;
+
+// The clinic's standard offer letter, editable in the app. Empty = the built-in standard letter.
+router.get("/offer-template", requireAuth, requirePermission("staff:manage"), (req, res) => {
+  const saved = getTemplate();
+  res.json({ text: saved || DEFAULT_TEMPLATE, isDefault: !saved, placeholders: PLACEHOLDERS.map(([key, label]) => ({ key, label })) });
+});
+router.put("/offer-template", requireAuth, requirePermission("staff:manage"), (req, res) => {
+  const text = String(req.body?.text || "").replace(/\r/g, "");
+  if (text.trim().length < 100) return res.status(400).json({ error: "The letter is too short. Please write the full letter." });
+  if (text.length > 80000) return res.status(400).json({ error: "The letter is too long." });
+  db.prepare("INSERT INTO app_settings (key, value) VALUES ('offer_template', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(text);
+  res.json({ ok: true });
+});
+router.post("/offer-template/reset", requireAuth, requirePermission("staff:manage"), (req, res) => {
+  db.prepare("DELETE FROM app_settings WHERE key = 'offer_template'").run();
+  res.json({ ok: true, text: DEFAULT_TEMPLATE });
+});
+// A preview of any text (what is typed in the editor, saved or not) with sample details or the form's details.
+router.post("/offer-template/preview", requireAuth, requirePermission("staff:manage"), (req, res) => {
+  const text = typeof req.body?.text === "string" && req.body.text.trim() ? req.body.text : (getTemplate() || DEFAULT_TEMPLATE);
+  const data = req.body?.data && req.body.data.candidateName ? req.body.data : SAMPLE;
+  res.json(renderLetter(text, data));
+});
+// Replace the whole template with a Word file (or a text file). The text comes back to the editor; nothing is saved until the admin presses Save.
+const tplUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
+router.post("/offer-template/import", requireAuth, requirePermission("staff:manage"), tplUpload.single("file"), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "Choose a Word (.docx) or text (.txt) file" });
+    const name = String(req.file.originalname || "").toLowerCase();
+    let text = "";
+    if (name.endsWith(".docx")) {
+      const mammoth = (await import("mammoth")).default;
+      const { value: html } = await mammoth.convertToHtml({ buffer: req.file.buffer });
+      const dec = (x) => x.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
+      text = dec(html
+        .replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, "\n# $1\n").replace(/<h[2-6][^>]*>([\s\S]*?)<\/h[2-6]>/gi, "\n## $1\n")
+        .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, "- $1\n").replace(/<\/(ul|ol)>/gi, "\n").replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, "$1\n\n")
+        .replace(/<(strong|b)>([\s\S]*?)<\/\1>/gi, "**$2**").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""))
+        .replace(/\*\*\s*\*\*/g, "").replace(/\n{3,}/g, "\n\n").trim();
+    } else if (name.endsWith(".txt") || name.endsWith(".md")) text = req.file.buffer.toString("utf8").trim();
+    else return res.status(400).json({ error: "Please choose a .docx or .txt file" });
+    if (text.length < 50) return res.status(400).json({ error: "Could not read any text from that file" });
+    res.json({ text });
+  } catch (e) { res.status(400).json({ error: "Could not read that file" }); }
+});
+
 router.post("/offer-letters", requireAuth, requirePermission("staff:manage"), (req, res) => {
-  const { candidateName, roleTitle, department, salaryText, startDate, userId, address, retained, hours, duties } = req.body || {};
+  const b = req.body || {};
+  const { candidateName, roleTitle, department, startDate, userId } = b;
   if (!candidateName || !roleTitle) return res.status(400).json({ error: "candidateName and roleTitle are required" });
-  let bodyText = generateOfferLetterText({ candidateName, roleTitle, department, salaryText, startDate, address, retained, hours, duties });
+  const data = { candidateName, roleTitle, department, startDate, userId, gross: b.gross ?? b.salaryText, retention: b.retention ?? b.retained, payoutDay: b.payoutDay, probation: b.probation, hours: b.hours, duties: b.duties, address: b.address, letterDate: b.letterDate };
+  let { text: bodyText, html } = renderLetter(getTemplate() || DEFAULT_TEMPLATE, data);
   // Role SOPs are attached automatically: they are listed in the letter and show up in the person's own app to read.
   const sops = sopsForRole(department, roleTitle);
-  if (sops.length) bodyText = bodyText.replace(/\nSincerely,/, `\nStandard Operating Procedures (SOPs) for your role — please read these before your first day:\n${sops.map((p, i) => `${i + 1}. ${p.title}`).join("\n")}\n\nSincerely,`);
+  if (sops.length) {
+    const lead = "Standard Operating Procedures (SOPs) for your role - please read these before your first day:";
+    bodyText = bodyText.replace(/\nSincerely,/, `\n${lead}\n${sops.map((p, i) => `${i + 1}. ${p.title}`).join("\n")}\n\nSincerely,`);
+    const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    html = html.replace(/<p>Sincerely,/, `<p>${lead}</p><ul>${sops.map((p) => `<li>${esc(p.title)}</li>`).join("")}</ul><p>Sincerely,`);
+  }
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO offer_letters (id, user_id, candidate_name, role_title, department, salary_text, start_date, body_text, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, userId || null, candidateName, roleTitle, department || null, salaryText || null, startDate || null, bodyText, req.user.userId);
+    `INSERT INTO offer_letters (id, user_id, candidate_name, role_title, department, salary_text, start_date, body_text, body_html, data_json, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, userId || null, candidateName, roleTitle, department || null, String(b.gross ?? b.salaryText ?? "") || null, startDate || null, bodyText, html, JSON.stringify(data), req.user.userId);
   if (userId) {
     try { db.prepare("INSERT OR IGNORE INTO staff_messages (id, user_id, kind, msg_date, title, body, email_status) VALUES (?,?,?,?,?,?,?)").run(randomUUID(), userId, `sops:${id}`, new Date(Date.now() + 19800000).toISOString().slice(0, 10), "Your role SOPs are ready", sops.length ? `${sops.length} SOP(s) for your role are waiting in the SOPs menu. Please read and tick them.` : "Check the SOPs menu.", "in-app"); } catch {}
   }
-  res.status(201).json({ id, bodyText, sops: sops.map((p) => p.title) });
+  res.status(201).json({ id, bodyText, html, sops: sops.map((p) => p.title) });
 });
 
 // ---------------------------------------------------------------------------

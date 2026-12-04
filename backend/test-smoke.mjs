@@ -548,6 +548,29 @@ try {
       await call("DELETE", `/api/kiosk/enroll/${pa.id}`, null, admin); await call("DELETE", `/api/kiosk/enroll/${pb.id}`, null, admin);
     }
   }
+  { // offer letter template
+    const t0 = (await call("GET", "/api/hr/offer-template", null, admin)).body;
+    ok("offer template: standard letter is there with placeholders", t0.isDefault && t0.text.includes("ANNEXURE") && t0.placeholders.some((p) => p.key === "gross"), JSON.stringify(Object.keys(t0)));
+    const body = { candidateName: "Test Person", roleTitle: "Therapist", department: "Therapy", gross: "22000", retention: "2000", startDate: "2026-09-02", payoutDay: "10", probation: "3", hours: "9:30 AM to 7:00 PM (Monday to Saturday)", address: "Hyderabad", letterDate: "2026-10-09" };
+    const l1 = (await call("POST", "/api/hr/offer-letters", body, admin)).body;
+    ok("offer letter: filled from the template (amounts, dates, probation)", l1.bodyText.includes("₹ 22,000") && l1.bodyText.includes("₹ 20,000") && l1.bodyText.includes("09th October 2026") && l1.bodyText.includes("02nd September 2026") && l1.bodyText.includes("Probation Period: 3 months") && !/\{\{|\[\[/.test(l1.bodyText), l1.bodyText.slice(0, 300));
+    ok("offer letter: has the letterhead page and 15 numbered terms", l1.html.includes("__LH__") && (l1.html.match(/<h2>/g) || []).length === 15 && l1.html.includes("ANNEXURE"));
+    const l2 = (await call("POST", "/api/hr/offer-letters", { ...body, retention: "" }, admin)).body;
+    ok("offer letter: no retention bonus -> those lines are left out", !l2.bodyText.includes("Retention") && (l2.html.match(/<h2>/g) || []).length === 14);
+    const saved = t0.text.replace("**Dr. Nishita Ranka**", "**Dr. Test Signatory**");
+    ok("offer template: can be edited and saved", (await call("PUT", "/api/hr/offer-template", { text: saved }, admin)).status === 200);
+    const l3 = (await call("POST", "/api/hr/offer-letters", body, admin)).body;
+    ok("offer letter: a new letter follows the edited template", l3.bodyText.includes("Dr. Test Signatory"));
+    ok("offer letter: older letters keep their own wording", (await call("GET", "/api/hr/offer-letters", null, admin)).body.find((x) => x.id === l1.id)?.body_text.includes("Dr. Nishita Ranka"));
+    ok("offer template: too short is refused", (await call("PUT", "/api/hr/offer-template", { text: "hi" }, admin)).status === 400);
+    const pv = (await call("POST", "/api/hr/offer-template/preview", { text: "Hello {{name}}, joining {{joining_date}}.\n\n[[if retention]]Bonus {{retention}}[[/if]]", data: { ...body, retention: "" } }, admin)).body;
+    ok("offer template: live preview of unsaved text", pv.text === "Hello Test Person, joining 02nd September 2026." && pv.html.includes("<b>Test Person</b>"), JSON.stringify(pv.text));
+    const fd = new FormData(); fd.append("file", new Blob(["Dear {{name}},\n\nWelcome as {{role}}. This is a brand new letter that replaces the old one completely and is long enough."], { type: "text/plain" }), "new.txt");
+    const imp = await fetch(base + "/api/hr/offer-template/import", { method: "POST", headers: { Authorization: `Bearer ${admin}` }, body: fd });
+    ok("offer template: a whole new letter can be brought in from a file", imp.status === 200 && (await imp.json()).text.includes("brand new letter"));
+    const rs = (await call("POST", "/api/hr/offer-template/reset", {}, admin)).body;
+    ok("offer template: reset brings the standard letter back", rs.text.includes("ANNEXURE") && (await call("GET", "/api/hr/offer-template", null, admin)).body.isDefault);
+  }
   { // calendar rules: week off, extra day, holiday
     const peeps = allU.filter((u) => u.role === "staff" && ![mkd.body.id, faceOther.id].includes(u.id));
     if (peeps.length >= 2) {
