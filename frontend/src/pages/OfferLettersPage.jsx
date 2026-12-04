@@ -35,6 +35,7 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
   const viewRef = useRef(null);
 
   const refresh = () => { api.listOfferLetters().then(setLetters).catch(() => setLetters([])); api.offerCoverage().then(setCoverage).catch(() => {}); };
+  useEffect(() => { try { const x = JSON.parse(sessionStorage.getItem("offerPrefill") || "null"); if (x?.id) { sessionStorage.removeItem("offerPrefill"); setPrefill({ id: x.id, n: Date.now() }); setTab("create"); } } catch {} }, []);
   useEffect(() => { refresh(); api.listCompanies().then(setCompanies).catch(() => {}); api.listRosterFull().then(setRoster).catch(() => {}); loadCoverage(); }, []);
   const loadCoverage = () => api.offerCoverage().then(setCoverage).catch(() => setCoverage([]));
   const show = (s) => { setShown(s); setTimeout(() => viewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
@@ -164,7 +165,7 @@ function CreateLetter({ roster, letters, prefill, flash, onCreated }) {
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   function pickWho(id) {
     const u = staff.find((s) => s.id === id);
-    setF((x) => ({ ...x, who: id, name: u ? u.name : "", role: u?.designation || x.role, department: u?.department || x.department }));
+    setF((x) => ({ ...x, who: id, name: u ? u.name : "", role: u?.designation || x.role, department: u?.department || x.department, start: u?.joined_at && /^\d{4}-\d{2}-\d{2}/.test(u.joined_at) ? u.joined_at.slice(0, 10) : x.start }));
   }
   useEffect(() => { if (prefill?.id && staff.length) { setDraft(null); pickWho(prefill.id); } }, [prefill?.n, staff.length]);
   const num = (v) => Number(String(v).replace(/[^\d.]/g, "")) || 0;
