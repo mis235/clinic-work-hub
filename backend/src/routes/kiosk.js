@@ -151,10 +151,14 @@ router.post("/enroll/:userId", requireAuth, requirePermission("staff:manage"), a
         const pct = Math.round(dup.sim * 100);
         return res.status(409).json({ error: `This face looks the same as ${dup.name}'s saved face (${pct}% alike).`, similar: { userId: dup.userId, name: dup.name, distance: `${pct}% alike`, canForce: dup.sim < V2_SAME } });
       }
+      // "add": keep the saved looks and add these (for example the same person with spectacles on). Otherwise the saved face is replaced.
+      let keep = [];
+      if (req.body?.add === true) { const cur = db.prepare("SELECT embeddings FROM face_templates WHERE user_id = ?").get(req.params.userId); try { keep = JSON.parse(cur?.embeddings || "[]").slice(-6); } catch {} }
+      const merged = [...keep, ...good.slice(0, 8).map((e) => e.map((v) => Math.round(v * 1e5) / 1e5))];
       db.prepare(`INSERT INTO face_templates (user_id, descriptors, embeddings, enrolled_by) VALUES (?,?,?,?)
         ON CONFLICT(user_id) DO UPDATE SET descriptors = excluded.descriptors, embeddings = excluded.embeddings, enrolled_by = excluded.enrolled_by, enrolled_at = datetime('now')`)
-        .run(req.params.userId, "[]", JSON.stringify(good.slice(0, 8).map((e) => e.map((v) => Math.round(v * 1e5) / 1e5))), req.user.userId);
-      return res.json({ ok: true, samples: Math.min(8, good.length) });
+        .run(req.params.userId, "[]", JSON.stringify(merged), req.user.userId);
+      return res.json({ ok: true, samples: merged.length, kept: keep.length });
     } catch (e) { console.error("face engine:", e.message); return res.status(503).json({ error: "The face checker is not ready. Please try again in a minute." }); }
   }
   const list = (req.body?.descriptors || []).filter(okDesc).slice(0, 8);

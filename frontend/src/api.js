@@ -231,7 +231,7 @@ export const api = {
   downloadAttendanceXlsx: (from, to) => downloadFile(`/api/attendance/export?from=${from}&to=${to || from}`, `attendance-${from === (to || from) ? from : from + "_to_" + to}.xlsx`),
   downloadChecklistXlsx: (from, to) => downloadFile(`/api/shift-checklist/export?from=${from}&to=${to}`, `checklists-${from}_to_${to}.xlsx`),
   enrolledFaces: () => req("/api/kiosk/enrolled"),
-  enrollFace: (id, descriptors, force = false) => req(`/api/kiosk/enroll/${id}`, { method: "POST", body: { images: descriptors, force } }),
+  enrollFace: (id, descriptors, force = false, add = false) => req(`/api/kiosk/enroll/${id}`, { method: "POST", body: { images: descriptors, force, add } }),
   removeFace: (id) => req(`/api/kiosk/enroll/${id}`, { method: "DELETE" }),
   kioskDevices: () => req("/api/kiosk/devices"),
   createKioskDevice: (label) => req("/api/kiosk/devices", { method: "POST", body: { label } }),

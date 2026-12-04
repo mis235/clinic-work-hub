@@ -530,6 +530,10 @@ try {
       ok("v2: a different face is registered to another person", eb.status === 200, JSON.stringify(eb.body));
       const en = (await call("GET", "/api/kiosk/enrolled", null, admin)).body;
       ok("v2: the admin list says which faces use the new scanner", en.find((x) => x.user_id === pa.id)?.v2 === true);
+      const addL = await call("POST", `/api/kiosk/enroll/${pb.id}`, { images: ["b2", "b3", "b4", "b5"].map((n) => fx(n + ".jpg")), add: true }, admin);
+      ok("v2: another look (e.g. with spectacles) is added and the saved face is kept", addL.status === 200 && addL.body.kept === eb.body.samples && addL.body.samples === eb.body.samples + 4, JSON.stringify(addL.body));
+      const repL = await call("POST", `/api/kiosk/enroll/${pb.id}`, { images: ["b1", "b2", "b3", "b4", "b5"].map((n) => fx(n + ".jpg")) }, admin);
+      ok("v2: without 'add' the saved face is replaced", repL.status === 200 && repL.body.samples === 5 && repL.body.kept === 0, JSON.stringify(repL.body));
       const kd2 = await call("POST", "/api/kiosk/devices", { label: "v2 phone" }, admin);
       const sc2 = (img, day, at, extra = {}) => fetch(base + "/api/kiosk/checkin", { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X)", "x-test-now": `${day}T${at}`, Authorization: `Bearer ${kd2.body.key}` }, body: JSON.stringify({ image: img, ...extra }) }).then((r) => r.json());
       const D = "2026-02-10";

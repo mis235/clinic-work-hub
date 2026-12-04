@@ -6,13 +6,14 @@ import FaceCapture from "./FaceCapture.jsx";
 export default function FaceEnrollModal({ person, onClose, onDone }) {
   const [clash, setClash] = useState(null); // { similar, descriptors, photo }
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [mode, setMode] = useState("add"); // add = keep the saved face and add another look (e.g. with spectacles)
 
   async function finish(descriptors, photo, force) {
-    await api.enrollFace(person.id, descriptors, force);
+    await api.enrollFace(person.id, descriptors, force, mode === "add");
     if (photo && !person.has_photo) { try { await api.uploadPhoto(person.id, new File([photo], "face.jpg", { type: "image/jpeg" })); } catch {} }
   }
   async function captured({ descriptors, photo }) {
-    try { await finish(descriptors, photo, false); onDone(`${person.name}'s face is enrolled.`); }
+    try { await finish(descriptors, photo, false); onDone(mode === "add" ? `${person.name}'s new look was added to the saved face.` : `${person.name}'s face is enrolled.`); }
     catch (e) { if (e.similar) { setClash({ similar: e.similar, descriptors, photo }); return; } throw e; }
   }
   async function removeOtherAndSave() {
@@ -51,6 +52,10 @@ export default function FaceEnrollModal({ person, onClose, onDone }) {
           </div>
         ) : (
           <>
+            <div style={{ display: "grid", gap: 6, marginBottom: 12 }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}><input type="radio" checked={mode === "add"} onChange={() => setMode("add")} /><span><b>Add another look</b> (keeps the saved face)<br /><span className="meta">Use this when the face is not recognised with spectacles, a cap, a mask-style scarf or a new look. Take it exactly as she will stand at work, for example with spectacles on.</span></span></label>
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}><input type="radio" checked={mode === "replace"} onChange={() => setMode("replace")} /><span><b>Replace the saved face</b><br /><span className="meta">Removes the old pictures and saves only these.</span></span></label>
+            </div>
             <FaceCapture who={person.name} onCaptured={captured} />
             <div className="actions">
               <button className="btn btn-ghost" onClick={remove}>Remove saved face</button>
