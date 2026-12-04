@@ -8,7 +8,10 @@
 //   - item / "  - sub"  bullet / sub-bullet
 //   {{duties}}          alone on a line: becomes the list of duties
 //   ---                 start a new page
-//   [[gap]]             a blank space (for signing)
+//   [[line]]            a signature line (put your name under it)
+//   [[dateline]]        a Date: __ / __ / ____ line
+//   [[initials]]        (anywhere) adds Employer / Employee initials boxes and page numbers to every page
+//   [[gap]]             a blank space
 //   **text**            bold
 //   [[if retention]] ... [[/if]]   keep these lines only when that value is filled in
 
@@ -18,7 +21,8 @@ export const PLACEHOLDERS = [
   ["retention", "Retention bonus"], ["payout_day", "Salary day"], ["probation", "Probation (months)"], ["hours", "Working hours"], ["duties", "Duties list"],
 ];
 
-export const DEFAULT_TEMPLATE = `Dr. Nishita's Clinic for Skin, Hair & Aesthetics
+export const DEFAULT_TEMPLATE = `[[initials]]
+Dr. Nishita's Clinic for Skin, Hair & Aesthetics
 Sowbhagya Abode, Road No. 7,
 Beside Iran Embassy,
 Banjara Hills, Hyderabad - 500034
@@ -54,7 +58,7 @@ Please review this offer letter and the attached annexure carefully. If you agre
 We look forward to your continued contribution and association with our team.
 
 Sincerely,
-[[gap]]
+[[line]]
 **Dr. Nishita Ranka**
 Authorised Signatory
 Dr. Nishita's Clinic for Skin, Hair & Aesthetics
@@ -64,9 +68,9 @@ Dr. Nishita's Clinic for Skin, Hair & Aesthetics
 I, {{name}}, accept the offer for the position of {{role}} at Dr. Nishita's Clinic for Skin, Hair & Aesthetics. I confirm that I have read, understood, and agree to be bound by all terms and conditions set out in this offer letter and the Annexure.
 
 Joining Date: {{joining_date}}
-[[gap]]
-Signature:
-Date:
+[[line]]
+Employee Signature
+[[dateline]]
 
 ---
 
@@ -183,13 +187,16 @@ export function renderLetter(template, data) {
     if (raw.trim() === "{{duties}}") dutyList.forEach((x) => lines.push("- " + x)); else lines.push(raw);
   }
   const fill = (s, bold) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => (v[k] ? (bold && !["address", "date"].includes(k) ? `\u0001${v[k]}\u0002` : v[k]) : ""));
-  const text = lines.map((l) => (l.trim() === "[[gap]]" ? "" : fill(l, false))).join("\n").replace(/\n{3,}/g, "\n\n").replace(/\*\*|__/g, "").trim();
+  const text = lines.filter((l) => l.trim() !== "[[initials]]").map((l) => (/^\[\[(gap|line)\]\]$/.test(l.trim()) ? "" : l.trim() === "[[dateline]]" ? "Date:  ____ / ____ / ________" : fill(l, false))).join("\n").replace(/\n{3,}/g, "\n\n").replace(/\*\*|__/g, "").trim();
 
   let html = "", sec = 0, list = null, para = [];
   const inline = (s) => esc(fill(s, true)).replace(/\n/g, "<br>").replace(/\u0001/g, "<b>").replace(/\u0002/g, "</b>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/__(.+?)__/g, "<u>$1</u>");
   const flushPara = () => { if (para.length) { html += `<p>${para.map(inline).join("<br>")}</p>`; para = []; } };
   const flushList = () => { if (list) { html += list.map((it) => `<li>${inline(it.t)}${it.sub.length ? `<ul class="s">${it.sub.map((s) => `<li>${inline(s)}</li>`).join("")}</ul>` : ""}</li>`).join("").replace(/^/, "<ul>") + "</ul>"; list = null; } };
   for (const raw of lines) {
+    if (raw.trim() === "[[initials]]") continue;
+    if (raw.trim() === "[[line]]") { flushPara(); flushList(); html += '<div class="sig"></div>'; continue; }
+    if (raw.trim() === "[[dateline]]") { flushPara(); flushList(); html += "<p>Date: ____ / ____ / ________</p>"; continue; }
     if (raw.trim() === "[[gap]]") { flushPara(); flushList(); html += '<div style="height:38px"></div>'; continue; }
     if (/^\s*$/.test(fill(raw, false)) && !/^---$/.test(raw.trim())) { flushPara(); flushList(); continue; }
     if (raw.trim() === "---") { flushPara(); flushList(); html += '<div class="pb"></div>'; continue; }
@@ -214,9 +221,11 @@ ul{margin:4px 0 11px;padding-left:26px} li{margin:0 0 5px} ul.s{margin:4px 0 2px
 h1{font-size:13pt;text-align:center;text-decoration:underline;margin:4px 0 16px}
 h2{font-size:12pt;margin:16px 0 6px;break-after:avoid}
 .pb{break-after:page;height:0}
+.sig{border-bottom:1px solid #222;width:260px;height:46px;margin:0 0 4px}
 p,li{orphans:3;widows:3}
-@media screen{body{padding:18px;max-width:820px;margin:0 auto;box-shadow:0 0 0 1px #eee}}
-</style></head><body><table class="pg"><thead><tr><td><img class="lh" src="__LH__" alt="Dr. Nishita's Clinic"></td></tr></thead><tbody><tr><td><div class="wrap">${html}</div></td></tr></tbody></table></body></html>`;
+.ini{position:fixed;bottom:0;left:0;right:0;font-size:9pt;color:#555;text-align:left;border-top:1px solid #bbb;padding-top:3px}
+@media screen{.ini{position:static;margin-top:14px}body{padding:18px;max-width:820px;margin:0 auto;box-shadow:0 0 0 1px #eee}}
+</style></head><body>${/\[\[initials\]\]/.test(lines.join("\n")) ? '<div class="ini">Initials: Employer ________ &nbsp; Employee ________</div>' : ""}<table class="pg"><thead><tr><td><img class="lh" src="__LH__" alt="Dr. Nishita's Clinic"></td></tr></thead><tbody><tr><td><div class="wrap">${html}</div></td></tr></tbody></table></body></html>`;
   return { text, html: doc };
 }
 

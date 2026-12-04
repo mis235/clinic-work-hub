@@ -564,6 +564,11 @@ try {
     ok("offer letter: edits made for one person are kept in that letter only", l4.bodyText.includes("Look after the laser room") && !l1.bodyText.includes("laser room"));
     const cov = (await call("GET", "/api/hr/offer-letters/coverage", null, admin)).body;
     ok("offer letter: coverage lists every active staff member with their status", Array.isArray(cov) && cov.length > 3 && cov.every((c) => typeof c.has === "boolean"));
+    const dx = await fetch(base + "/api/hr/offer-letters/docx", { method: "POST", headers: { Authorization: `Bearer ${admin}`, "Content-Type": "application/json" }, body: JSON.stringify({ id: l1.id }) });
+    const dxb = Buffer.from(await dx.arrayBuffer());
+    const { default: PizZip } = await import("pizzip"); const zz = new PizZip(dxb);
+    const docXml = zz.file("word/document.xml").asText();
+    ok("offer letter: Word download is a real .docx on the clinic template (letterhead header, footer with page numbers, signature lines)", dx.status === 200 && dxb.slice(0, 2).toString() === "PK" && !!zz.file("word/header1.xml") && !!zz.file("word/media/image1.png") && zz.file("word/footer1.xml").asText().includes("NUMPAGES") && docXml.includes("Test Person") && docXml.includes("_____") && docXml.includes("Employee Signature") && docXml.includes("footerReference"), String(dx.status));
     const saved = t0.text.replace("**Dr. Nishita Ranka**", "**Dr. Test Signatory**");
     ok("offer template: can be edited and saved", (await call("PUT", "/api/hr/offer-template", { text: saved }, admin)).status === 200);
     const l3 = (await call("POST", "/api/hr/offer-letters", body, admin)).body;

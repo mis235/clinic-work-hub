@@ -35,7 +35,7 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
   useEffect(() => { refresh(); api.listRosterFull().then(setRoster).catch(() => {}); }, []);
   useEffect(() => { if (tab === "create") api.offerTemplate().then((t) => setTpl(t.text)).catch(() => {}); }, [tab]);
   const show = (s) => { setShown(s); setTimeout(() => viewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
-  const open = (l) => show({ name: l.candidate_name, html: l.body_html || fromText(l.body_text) });
+  const open = (l) => show({ name: l.candidate_name, html: l.body_html || fromText(l.body_text), id: l.id, markup: l.body_markup || "" });
   const Pill = ({ k, children }) => <button className={`pill ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>{children}</button>;
 
   return (
@@ -129,7 +129,7 @@ function CreateLetter({ roster, letters, tpl, flash, onCreated }) {
     setBusy(true);
     try {
       const r = await api.createOfferLetter({ ...body(), editedText: draft.markup });
-      flash("Offer letter created."); onCreated({ name, html: r.html || fromText(r.bodyText) }); setF({ ...blank }); setDraft(null);
+      flash("Offer letter created."); onCreated({ name, html: r.html || fromText(r.bodyText), id: r.id, markup: r.markup }); setF({ ...blank }); setDraft(null);
     } catch (e) { flash(e.message || "Could not create the letter"); }
     setBusy(false);
   }
@@ -200,12 +200,7 @@ function LetterView({ letter, onClose, flash }) {
   const ref = useRef(null);
   const file = (letter.name || "offer-letter").replace(/[^\w]+/g, "-");
   const print = () => { try { ref.current.contentWindow.focus(); ref.current.contentWindow.print(); } catch { flash("Could not open the print window."); } };
-  function word() {
-    const doc = withLogo(letter.html).replace("<html>", '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">');
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["﻿", doc], { type: "application/msword" }));
-    a.download = `Offer-letter-${file}.doc`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }
+  const word = () => api.downloadOfferDocx({ id: letter.id, markup: letter.markup || undefined, name: letter.name }).catch((e) => flash(e.message));
   return (
     <div className="card" style={{ marginTop: 14, borderColor: "var(--primary)" }}>
       <div className="card-head" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -217,7 +212,7 @@ function LetterView({ letter, onClose, flash }) {
         </div>
       </div>
       <iframe ref={ref} title="Offer letter" srcDoc={withLogo(letter.html)} style={{ width: "100%", height: "72vh", border: "1px solid var(--line)", borderRadius: 14, background: "#fff" }} />
-      <div className="meta" style={{ marginTop: 8 }}>To get a PDF: press Print / Save as PDF, then choose "Save as PDF" as the printer.</div>
+      <div className="meta" style={{ marginTop: 8 }}>Download Word gives a real Word file with the clinic letterhead and page numbers on every page, and signature lines for you and the employee.</div>
     </div>
   );
 }

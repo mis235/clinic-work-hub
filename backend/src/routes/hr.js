@@ -9,6 +9,7 @@ import { requireAuth, requirePermission } from "../middleware/auth.js";
 import { sopsForRole } from "./policies.js";
 import { greetingFor, quoteFor } from "../quotes.js";
 import { DEFAULT_TEMPLATE, PLACEHOLDERS, SAMPLE, renderLetter, expandTemplate } from "../offerLetter.js";
+import { buildDocx } from "../offerDocx.js";
 
 const router = Router();
 
@@ -161,7 +162,7 @@ router.get("/offer-letters", requireAuth, requirePermission("staff:manage"), (re
   res.json(db.prepare("SELECT * FROM offer_letters ORDER BY created_at DESC").all());
 });
 
-try { for (const [c, d] of [["body_html", "body_html TEXT"], ["data_json", "data_json TEXT"]]) if (!db.prepare("PRAGMA table_info(offer_letters)").all().some((x) => x.name === c)) db.exec(`ALTER TABLE offer_letters ADD COLUMN ${d}`); } catch {}
+try { for (const [c, d] of [["body_html", "body_html TEXT"], ["data_json", "data_json TEXT"], ["body_markup", "body_markup TEXT"]]) if (!db.prepare("PRAGMA table_info(offer_letters)").all().some((x) => x.name === c)) db.exec(`ALTER TABLE offer_letters ADD COLUMN ${d}`); } catch {}
 db.exec("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)");
 const getTemplate = () => db.prepare("SELECT value FROM app_settings WHERE key = 'offer_template'").get()?.value || "";
 const LH = (html) => html;
@@ -219,6 +220,16 @@ router.post("/offer-letters/draft", requireAuth, requirePermission("staff:manage
   const markup = typeof b.editedText === "string" && b.editedText.trim() ? b.editedText : expandTemplate(getTemplate() || DEFAULT_TEMPLATE, letterData(b));
   res.json({ markup, ...renderLetter(markup, letterData(b)) });
 });
+// The letter as a real Word file on the clinic's original template: letterhead on every page, signature lines, page numbers.
+router.post("/offer-letters/docx", requireAuth, requirePermission("staff:manage"), (req, res) => {
+  let { markup, id, name } = req.body || {};
+  if (!markup && id) { const r = db.prepare("SELECT candidate_name, body_markup, body_text FROM offer_letters WHERE id = ?").get(id); if (r) { markup = r.body_markup || r.body_text; name = name || r.candidate_name; } }
+  if (!markup || String(markup).trim().length < 20) return res.status(400).json({ error: "No letter to download" });
+  const safe = String(name || "offer-letter").replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "") || "offer-letter";
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  res.setHeader("Content-Disposition", `attachment; filename="Offer-letter-${safe}.docx"`);
+  res.send(buildDocx(markup, { name }));
+});
 // Which staff already have an offer letter: made here, or uploaded in their Staff Profile.
 router.get("/offer-letters/coverage", requireAuth, requirePermission("staff:manage"), (req, res) => {
   const staff = db.prepare("SELECT u.id, u.name, u.designation, d.name AS department FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.active = 1 ORDER BY u.name").all();
@@ -236,24 +247,20 @@ router.post("/offer-letters", requireAuth, requirePermission("staff:manage"), (r
   const { candidateName, roleTitle, department, startDate, userId } = b;
   if (!candidateName || !roleTitle) return res.status(400).json({ error: "candidateName and roleTitle are required" });
   const data = letterData({ ...b, userId });
-  let { text: bodyText, html } = renderLetter(typeof b.editedText === "string" && b.editedText.trim() ? b.editedText : (getTemplate() || DEFAULT_TEMPLATE), data);
+  let markup = typeof b.editedText === "string" && b.editedText.trim() ? b.editedText : expandTemplate(getTemplate() || DEFAULT_TEMPLATE, data);
   // Role SOPs are attached automatically: they are listed in the letter and show up in the person's own app to read.
   const sops = sopsForRole(department, roleTitle);
-  if (sops.length) {
-    const lead = "Standard Operating Procedures (SOPs) for your role - please read these before your first day:";
-    bodyText = bodyText.replace(/\nSincerely,/, `\n${lead}\n${sops.map((p, i) => `${i + 1}. ${p.title}`).join("\n")}\n\nSincerely,`);
-    const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    html = html.replace(/<p>Sincerely,/, `<p>${lead}</p><ul>${sops.map((p) => `<li>${esc(p.title)}</li>`).join("")}</ul><p>Sincerely,`);
-  }
+  if (sops.length) markup = markup.replace(/\nSincerely,/, `\nStandard Operating Procedures (SOPs) for your role - please read these before your first day:\n${sops.map((p) => `- ${p.title}`).join("\n")}\n\nSincerely,`);
+  const { text: bodyText, html } = renderLetter(markup, data);
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO offer_letters (id, user_id, candidate_name, role_title, department, salary_text, start_date, body_text, body_html, data_json, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, userId || null, candidateName, roleTitle, department || null, String(b.gross ?? b.salaryText ?? "") || null, startDate || null, bodyText, html, JSON.stringify(data), req.user.userId);
+    `INSERT INTO offer_letters (id, user_id, candidate_name, role_title, department, salary_text, start_date, body_text, body_html, data_json, body_markup, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, userId || null, candidateName, roleTitle, department || null, String(b.gross ?? b.salaryText ?? "") || null, startDate || null, bodyText, html, JSON.stringify(data), markup, req.user.userId);
   if (userId) {
     try { db.prepare("INSERT OR IGNORE INTO staff_messages (id, user_id, kind, msg_date, title, body, email_status) VALUES (?,?,?,?,?,?,?)").run(randomUUID(), userId, `sops:${id}`, new Date(Date.now() + 19800000).toISOString().slice(0, 10), "Your role SOPs are ready", sops.length ? `${sops.length} SOP(s) for your role are waiting in the SOPs menu. Please read and tick them.` : "Check the SOPs menu.", "in-app"); } catch {}
   }
-  res.status(201).json({ id, bodyText, html, sops: sops.map((p) => p.title) });
+  res.status(201).json({ id, bodyText, html, markup, sops: sops.map((p) => p.title) });
 });
 
 // ---------------------------------------------------------------------------
