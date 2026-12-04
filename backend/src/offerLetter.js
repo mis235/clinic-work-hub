@@ -162,6 +162,17 @@ export function valuesFrom(d = {}) {
 }
 export const DEFAULT_DUTIES = ["Carry out the duties of the role with care and professionalism, according to clinic protocols", "Assist with patient consultations and provide excellent customer service", "Keep accurate records and maintain a clean, professional environment", "Any other duties as assigned by Dr. Nishita Ranka or authorised supervisors"];
 
+// The template with this person's details already put in (still in the simple writing format), so it can be edited for just this one person.
+export function expandTemplate(template, data) {
+  const v = valuesFrom(data);
+  let t = String(template || "").replace(/\r/g, "");
+  t = t.replace(/\[\[if (\w+)\]\]([\s\S]*?)\[\[\/if\]\]/g, (_, k, inner) => (v[k] ? inner : ""));
+  const dutyList = (v.duties ? v.duties.split("\n").map((x) => x.replace(/^[-•*\s]+/, "").trim()).filter(Boolean) : DEFAULT_DUTIES);
+  const out = [];
+  for (const raw of t.split("\n")) { if (raw.trim() === "{{duties}}") dutyList.forEach((x) => out.push("- " + x)); else out.push(raw); }
+  return out.join("\n").replace(/\{\{(\w+)\}\}/g, (_, k) => (v[k] ? (["address", "date"].includes(k) ? v[k] : `**${v[k]}**`) : "")).replace(/\n{3,}/g, "\n\n");
+}
+
 // Fills the template. Returns plain text (for copy / search) and finished HTML with the letterhead on every page.
 export function renderLetter(template, data) {
   const v = valuesFrom(data);

@@ -557,6 +557,13 @@ try {
     ok("offer letter: has the letterhead page and 15 numbered terms", l1.html.includes("__LH__") && (l1.html.match(/<h2>/g) || []).length === 15 && l1.html.includes("ANNEXURE"));
     const l2 = (await call("POST", "/api/hr/offer-letters", { ...body, retention: "" }, admin)).body;
     ok("offer letter: no retention bonus -> those lines are left out", !l2.bodyText.includes("Retention") && (l2.html.match(/<h2>/g) || []).length === 14);
+    const dr = (await call("POST", "/api/hr/offer-letters/draft", body, admin)).body;
+    ok("offer letter: draft has this person's details, ready to edit", dr.markup.includes("**Test Person**") && dr.markup.includes("Department: **Therapy**") && !dr.markup.includes("{{") && dr.html.includes("<h2>"));
+    const edited = dr.markup.replace("Carry out the duties of the role with care and professionalism, according to clinic protocols", "Look after the laser room");
+    const l4 = (await call("POST", "/api/hr/offer-letters", { ...body, editedText: edited }, admin)).body;
+    ok("offer letter: edits made for one person are kept in that letter only", l4.bodyText.includes("Look after the laser room") && !l1.bodyText.includes("laser room"));
+    const cov = (await call("GET", "/api/hr/offer-letters/coverage", null, admin)).body;
+    ok("offer letter: coverage lists every active staff member with their status", Array.isArray(cov) && cov.length > 3 && cov.every((c) => typeof c.has === "boolean"));
     const saved = t0.text.replace("**Dr. Nishita Ranka**", "**Dr. Test Signatory**");
     ok("offer template: can be edited and saved", (await call("PUT", "/api/hr/offer-template", { text: saved }, admin)).status === 200);
     const l3 = (await call("POST", "/api/hr/offer-letters", body, admin)).body;

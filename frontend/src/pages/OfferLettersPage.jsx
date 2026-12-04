@@ -29,12 +29,14 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
   const [roster, setRoster] = useState([]);
   const [toast, setToast] = useState("");
   const [shown, setShown] = useState(null);      // the letter on screen: { name, html }
-  const [generated, setGenerated] = useState([]);
+  const [coverage, setCoverage] = useState(null);
+  const [prefill, setPrefill] = useState(null);
   const flash = (m) => { setToast(m); setTimeout(() => setToast(""), 4500); };
   const viewRef = useRef(null);
 
-  const refresh = () => api.listOfferLetters().then(setLetters).catch(() => setLetters([]));
-  useEffect(() => { refresh(); api.listCompanies().then(setCompanies).catch(() => {}); api.listRosterFull().then(setRoster).catch(() => {}); api.listGeneratedDocs("offer_letter").then(setGenerated).catch(() => {}); }, []);
+  const refresh = () => { api.listOfferLetters().then(setLetters).catch(() => setLetters([])); api.offerCoverage().then(setCoverage).catch(() => {}); };
+  useEffect(() => { refresh(); api.listCompanies().then(setCompanies).catch(() => {}); api.listRosterFull().then(setRoster).catch(() => {}); loadCoverage(); }, []);
+  const loadCoverage = () => api.offerCoverage().then(setCoverage).catch(() => setCoverage([]));
   const show = (s) => { setShown(s); setTimeout(() => viewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
   const open = (l) => show({ name: l.candidate_name, html: l.body_html || fromText(l.body_text) });
   const Pill = ({ k, children }) => <button className={`pill ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>{children}</button>;
@@ -48,15 +50,17 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
       <div className="main">
         <MobileTopBar title="HR — Offer Letters" onOpenMenu={() => setMobileOpen(true)} />
         <div className="page-head"><h1>Offer Letters</h1></div>
-        <Dashboard letters={letters} generated={generated} roster={roster} onGo={setTab} />
+        <Dashboard coverage={coverage} onGo={setTab} />
         <div className="pill-row">
           <Pill k="create">Create letter</Pill>
+          <Pill k="staff">All staff{coverage ? ` (${coverage.filter((c) => !c.has).length} without)` : ""}</Pill>
           <Pill k="template">Letter template</Pill>
           <Pill k="list">Created letters{letters?.length ? ` (${letters.length})` : ""}</Pill>
           <Pill k="word">Word files</Pill>
         </div>
 
-        {tab === "create" && <CreateLetter roster={roster} flash={flash} onCreated={(s) => { refresh(); show(s); }} />}
+        {tab === "create" && <CreateLetter roster={roster} letters={letters} prefill={prefill} flash={flash} onCreated={(s) => { refresh(); show(s); }} />}
+        {tab === "staff" && <StaffStatus coverage={coverage} flash={flash} onMake={(id) => { setPrefill({ id, n: Date.now() }); setTab("create"); }} />}
         <div ref={viewRef}>{shown && tab !== "template" && <LetterView letter={shown} onClose={() => setShown(null)} flash={flash} />}</div>
 
         {tab === "template" && <TemplateEditor flash={flash} />}
@@ -73,27 +77,49 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
   );
 }
 
-function Dashboard({ letters, generated, roster, onGo }) {
-  const [open, setOpen] = useState(false);
-  const staff = (roster || []).filter((u) => u.active !== 0 && u.active !== false);
-  const have = new Set([...(letters || []).map((l) => String(l.candidate_name).trim().toLowerCase()), ...(generated || []).map((g) => String(g.user_name || "").trim().toLowerCase())]);
-  const missing = staff.filter((u) => !have.has(String(u.name).trim().toLowerCase()));
+function Dashboard({ coverage, onGo }) {
   const month = new Date(Date.now() + 19800000).toISOString().slice(0, 7);
-  const thisMonth = (letters || []).filter((l) => String(l.created_at).startsWith(month)).length;
-  const total = (letters?.length || 0) + (generated?.length || 0);
-  const cards = [["Letters created", total, "All letters made in the app"], ["This month", thisMonth, "Created this month"], ["Staff with a letter", staff.length - missing.length, `Out of ${staff.length} active staff`], ["Staff without a letter", missing.length, missing.length ? "Press Show names below" : "Everyone has one"]];
+  const n = coverage?.length || 0, have = (coverage || []).filter((c) => c.has).length;
+  const made = (coverage || []).reduce((t, c) => t + c.made.filter((m) => String(m.created_at).startsWith(month)).length, 0);
+  const cards = [["Active staff", n, "In the app"], ["Have an offer letter", have, "Made here or uploaded in their Staff Profile"], ["Without a letter", n - have, n - have ? "Open All staff to see who" : "Everyone has one"], ["Made this month", made, "Created in this page"]];
   return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
-        {cards.map(([l, n, sub]) => <div key={l} className="dept-card"><div className="meta">{l}</div><div className="title" style={{ fontSize: 26 }}>{letters === null ? "–" : n}</div><div className="meta" style={{ fontSize: 11.5 }}>{sub}</div></div>)}
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginBottom: 14 }}>
+      {cards.map(([l, v, sub]) => (
+        <div key={l} className="dept-card" style={l === "Without a letter" && n - have ? { cursor: "pointer" } : null} onClick={l === "Without a letter" && n - have ? () => onGo("staff") : undefined}>
+          <div className="meta">{l}</div><div className="title" style={{ fontSize: 26 }}>{coverage === null ? "–" : v}</div><div className="meta" style={{ fontSize: 11.5 }}>{sub}</div>
+        </div>))}
+    </div>
+  );
+}
+
+// Every active staff member and whether they have a letter. Letters uploaded earlier live in each person's Staff Profile and are counted here.
+function StaffStatus({ coverage, flash, onMake }) {
+  const [q, setQ] = useState(""), [only, setOnly] = useState("all");
+  if (coverage === null) return <div className="empty">Loading…</div>;
+  const rows = coverage.filter((c) => (only === "all" || (only === "without" ? !c.has : c.has)) && (!q.trim() || `${c.name} ${c.designation || ""} ${c.department || ""}`.toLowerCase().includes(q.trim().toLowerCase())));
+  return (
+    <div className="card" style={{ overflowX: "auto" }}>
+      <div className="card-head" style={{ flexWrap: "wrap", gap: 8 }}>
+        <div><span className="name">Offer letters by staff</span><div className="meta">Letters already uploaded in a Staff Profile are counted here. You do not need to make them again.</div></div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <select className="field" style={{ width: 150 }} value={only} onChange={(e) => setOnly(e.target.value)}><option value="all">Everyone</option><option value="without">Without a letter</option><option value="with">With a letter</option></select>
+          <input className="field" style={{ maxWidth: 220 }} placeholder="Search name or role" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
       </div>
-      {missing.length > 0 && letters !== null && (
-        <div className="card" style={{ marginTop: 12, padding: "12px 16px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}><div className="meta" style={{ fontWeight: 700 }}>Staff without an offer letter ({missing.length})</div><button className="btn btn-ghost btn-sm" onClick={() => setOpen((x) => !x)}>{open ? "Hide names" : "Show names"}</button></div>
-          {open && <>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>{missing.slice(0, 40).map((u) => <span key={u.id} className="chip" style={{ padding: "3px 10px", borderRadius: 99, background: "var(--surface-2, #f6f1fb)", fontSize: 12.5 }}>{u.name}{u.designation ? <span className="meta"> · {u.designation}</span> : null}</span>)}{missing.length > 40 && <span className="meta">+{missing.length - 40} more</span>}</div>
-          <div style={{ marginTop: 8 }}><button className="btn btn-outline btn-sm" onClick={() => onGo("create")}>Create a letter</button></div></>}
-        </div>)}
+      <table className="reg-table" style={{ width: "100%" }}>
+        <thead><tr><th style={{ textAlign: "left" }}>Name</th><th style={{ textAlign: "left" }}>Role</th><th style={{ textAlign: "left" }}>Letter</th><th></th></tr></thead>
+        <tbody>{rows.map((c) => (
+          <tr key={c.id}>
+            <td style={{ textAlign: "left", fontWeight: 600 }}>{c.name}</td>
+            <td style={{ textAlign: "left" }}>{c.designation || c.department || "–"}</td>
+            <td style={{ textAlign: "left" }}>{c.has ? <span style={{ color: "var(--green, #1a8a4a)", fontWeight: 600 }}>✓ {c.docs.length ? `In Staff Profile (${dmy(c.docs[0].created_at)})` : `Made here (${dmy(c.made[0].created_at)})`}</span> : <span className="meta">No letter yet</span>}</td>
+            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+              {c.docs.slice(0, 1).map((d) => <button key={d.id} className="btn btn-outline btn-sm" onClick={() => api.downloadGenerated(d.id, d.file_name).catch((e) => flash(e.message))}>Download</button>)}{" "}
+              <button className={`btn btn-sm ${c.has ? "btn-ghost" : "btn-primary"}`} onClick={() => onMake(c.id)}>{c.has ? "New letter" : "Create letter"}</button>
+            </td>
+          </tr>))}</tbody>
+      </table>
+      {rows.length === 0 && <div className="empty">No one matches.</div>}
     </div>
   );
 }
@@ -129,31 +155,70 @@ function LetterTable({ letters, onOpen }) {
 // (kept outside the form so typing never loses the cursor)
 const L = ({ t, children, hint }) => <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 600, alignContent: "start" }}>{t}{children}{hint && <span className="meta" style={{ fontWeight: 400 }}>{hint}</span>}</label>;
 
-function CreateLetter({ roster, flash, onCreated }) {
+function CreateLetter({ roster, letters, prefill, flash, onCreated }) {
   const staff = useMemo(() => [...(roster || [])].filter((u) => u.active !== 0 && u.active !== false).sort((a, b) => String(a.name).localeCompare(String(b.name))), [roster]);
   const blank = { who: "", name: "", role: "", department: "", gross: "", retention: "", payoutDay: "10", probation: "3", start: "", letterDate: today(), hours: "9:30 AM to 7:00 PM (Monday to Saturday)", address: "", duties: "" };
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState(null);   // step 2: { markup, html }
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   function pickWho(id) {
     const u = staff.find((s) => s.id === id);
     setF((x) => ({ ...x, who: id, name: u ? u.name : "", role: u?.designation || x.role, department: u?.department || x.department }));
   }
+  useEffect(() => { if (prefill?.id && staff.length) { setDraft(null); pickWho(prefill.id); } }, [prefill?.n, staff.length]);
   const num = (v) => Number(String(v).replace(/[^\d.]/g, "")) || 0;
   const net = num(f.gross) - num(f.retention);
-  const name = f.name.trim(), ready = name && f.role.trim() && num(f.gross) > 0;
+  const name = f.name.trim(), ready = name && f.role.trim() && num(f.gross) > 0 && f.start && f.letterDate;
+  const body = () => ({ candidateName: name, roleTitle: f.role.trim(), department: f.department.trim(), gross: f.gross, retention: f.retention, payoutDay: f.payoutDay, probation: f.probation, startDate: f.start, letterDate: f.letterDate, hours: f.hours, address: f.address, duties: f.duties, userId: f.who || undefined });
+  // the duties from the last letter made for the same job role
+  const last = useMemo(() => { const r = f.role.trim().toLowerCase(); if (!r) return null; for (const l of letters || []) { try { const d = JSON.parse(l.data_json || "{}"); if (String(l.role_title).trim().toLowerCase() === r && d.duties) return d.duties; } catch {} } return null; }, [letters, f.role]);
+  async function review() {
+    setBusy(true);
+    try { setDraft(await api.draftOfferLetter(body())); } catch (e) { flash(e.message || "Could not prepare the letter"); }
+    setBusy(false);
+  }
+  useEffect(() => {
+    if (!draft) return;
+    const h = setTimeout(() => api.draftOfferLetter({ ...body(), editedText: draft.markup }).then((r) => setDraft((d) => (d ? { ...d, html: r.html } : d))).catch(() => {}), 500);
+    return () => clearTimeout(h);
+  }, [draft?.markup]);
   async function create() {
     setBusy(true);
     try {
-      const r = await api.createOfferLetter({ candidateName: name, roleTitle: f.role.trim(), department: f.department.trim(), gross: f.gross, retention: f.retention, payoutDay: f.payoutDay, probation: f.probation, startDate: f.start, letterDate: f.letterDate, hours: f.hours, address: f.address, duties: f.duties, userId: f.who || undefined });
-      flash("Offer letter created."); onCreated({ name, html: r.html || fromText(r.bodyText) }); setF({ ...blank });
+      const r = await api.createOfferLetter({ ...body(), editedText: draft.markup });
+      flash("Offer letter created."); onCreated({ name, html: r.html || fromText(r.bodyText) }); setF({ ...blank }); setDraft(null);
     } catch (e) { flash(e.message || "Could not create the letter"); }
     setBusy(false);
   }
   const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 14, alignItems: "start" };
+
+  if (draft) return (
+    <div className="card">
+      <div className="card-head" style={{ flexWrap: "wrap", gap: 8 }}>
+        <div><span className="name">Check the letter for {name}</span><div className="meta">Change anything that is different for this person, such as the job duties. Edits are only for this letter. The standard template stays the same.</div></div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button className="btn btn-ghost btn-sm" onClick={() => setDraft(null)}>← Back to details</button>
+          <button className="btn btn-primary btn-sm" disabled={busy} onClick={create}>{busy ? "Creating…" : "Create letter"}</button>
+        </div>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 14 }}>
+        <div>
+          <div className="meta" style={{ fontWeight: 700, marginBottom: 4 }}>Edit the letter</div>
+          <textarea className="field" value={draft.markup} spellCheck={false} onChange={(e) => setDraft({ ...draft, markup: e.target.value })} style={{ width: "100%", height: "70vh", fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: 12.5, lineHeight: 1.55, resize: "vertical" }} />
+          <div className="meta" style={{ marginTop: 4 }}>**text** is bold · - text is a bullet · --- starts a new page</div>
+        </div>
+        <div>
+          <div className="meta" style={{ fontWeight: 700, marginBottom: 4 }}>How it will look</div>
+          <Frame html={draft.html} height="70vh" />
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="card">
-      <div className="card-head"><div><span className="name">Create a new offer letter</span><div className="meta">The letter is made from your Letter template. Fill the boxes and press Create letter.</div></div></div>
+      <div className="card-head"><div><span className="name">Create a new offer letter</span><div className="meta">Step 1 of 2. Fill the details. Step 2 lets you check and edit the letter before it is made.</div></div></div>
       <div className="meta" style={{ fontWeight: 700, margin: "2px 0 8px" }}>Person</div>
       <div style={grid}>
         <L t="Staff member"><select className="field" value={f.who} onChange={(e) => pickWho(e.target.value)}>
@@ -161,7 +226,7 @@ function CreateLetter({ roster, flash, onCreated }) {
           {staff.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select></L>
         <L t="Name on the letter"><input className="field" value={f.name} disabled={!!f.who} onChange={(e) => set("name", e.target.value)} placeholder="Full name" /></L>
-        <L t="Job role"><input className="field" value={f.role} onChange={(e) => set("role", e.target.value)} placeholder="e.g. Therapist" /></L>
+        <L t="Job role" hint="Change it if the role is different for this letter."><input className="field" value={f.role} onChange={(e) => set("role", e.target.value)} placeholder="e.g. Therapist" /></L>
         <L t="Department"><input className="field" value={f.department} onChange={(e) => set("department", e.target.value)} placeholder="e.g. Therapy" /></L>
         <L t="Address (optional)"><textarea className="field" rows={2} value={f.address} onChange={(e) => set("address", e.target.value)} /></L>
       </div>
@@ -174,12 +239,15 @@ function CreateLetter({ roster, flash, onCreated }) {
         <L t="Letter date"><DateField value={f.letterDate} onChange={(v) => set("letterDate", v)} /></L>
         <L t="Salary paid on day"><input className="field" inputMode="numeric" value={f.payoutDay} onChange={(e) => set("payoutDay", e.target.value)} /></L>
         <L t="Probation (months)"><input className="field" inputMode="numeric" value={f.probation} onChange={(e) => set("probation", e.target.value)} /></L>
-        <L t="Working hours"><input className="field" value={f.hours} onChange={(e) => set("hours", e.target.value)} /></L>
+        <L t="Working hours / shift timings"><input className="field" value={f.hours} onChange={(e) => set("hours", e.target.value)} /></L>
       </div>
-      <div className="meta" style={{ fontWeight: 700, margin: "16px 0 8px" }}>Job duties</div>
-      <L t="One duty per line" hint="Leave empty to use the standard duties."><textarea className="field" rows={4} value={f.duties} onChange={(e) => set("duties", e.target.value)} placeholder={"Perform skin, hair, and aesthetic treatments according to clinic protocols\nAssist with patient consultations"} /></L>
+      <div className="meta" style={{ fontWeight: 700, margin: "16px 0 8px" }}>Job duties for this role</div>
+      <L t="One duty per line" hint="Leave empty to use the standard duties.">
+        <textarea className="field" rows={4} value={f.duties} onChange={(e) => set("duties", e.target.value)} placeholder={"Perform skin, hair, and aesthetic treatments according to clinic protocols\nAssist with patient consultations"} />
+      </L>
+      {last && last !== f.duties && <div style={{ marginTop: 6 }}><button type="button" className="btn btn-outline btn-sm" onClick={() => set("duties", last)}>Use the duties from the last {f.role.trim()} letter</button></div>}
       <div style={{ marginTop: 16, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <button className="btn btn-primary" disabled={!ready || busy} onClick={create}>{busy ? "Creating…" : "Create letter"}</button>
+        <button className="btn btn-primary" disabled={!ready || busy} onClick={review}>{busy ? "Preparing…" : "Next: check the letter"}</button>
         {!ready && <span className="meta">Fill the name, job role, gross salary and both dates (dd/mm/yyyy) to continue.</span>}
         {f.who && <span className="meta">The person will also see it in their own app.</span>}
       </div>

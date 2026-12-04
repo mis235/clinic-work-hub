@@ -8,7 +8,7 @@ import db from "../db.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
 import { sopsForRole } from "./policies.js";
 import { greetingFor, quoteFor } from "../quotes.js";
-import { DEFAULT_TEMPLATE, PLACEHOLDERS, SAMPLE, renderLetter } from "../offerLetter.js";
+import { DEFAULT_TEMPLATE, PLACEHOLDERS, SAMPLE, renderLetter, expandTemplate } from "../offerLetter.js";
 
 const router = Router();
 
@@ -211,12 +211,32 @@ router.post("/offer-template/import", requireAuth, requirePermission("staff:mana
   } catch (e) { res.status(400).json({ error: "Could not read that file" }); }
 });
 
+const letterData = (b) => ({ candidateName: b.candidateName, roleTitle: b.roleTitle, department: b.department, startDate: b.startDate, userId: b.userId, gross: b.gross ?? b.salaryText, retention: b.retention ?? b.retained, payoutDay: b.payoutDay, probation: b.probation, hours: b.hours, duties: b.duties, address: b.address, letterDate: b.letterDate });
+// Step 1 of creating a letter: the template filled in for this person, so anything that differs for this person can be edited before it is made.
+router.post("/offer-letters/draft", requireAuth, requirePermission("staff:manage"), (req, res) => {
+  const b = req.body || {};
+  if (!b.candidateName || !b.roleTitle) return res.status(400).json({ error: "Name and role are required" });
+  const markup = typeof b.editedText === "string" && b.editedText.trim() ? b.editedText : expandTemplate(getTemplate() || DEFAULT_TEMPLATE, letterData(b));
+  res.json({ markup, ...renderLetter(markup, letterData(b)) });
+});
+// Which staff already have an offer letter: made here, or uploaded in their Staff Profile.
+router.get("/offer-letters/coverage", requireAuth, requirePermission("staff:manage"), (req, res) => {
+  const staff = db.prepare("SELECT u.id, u.name, u.designation, d.name AS department FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.active = 1 ORDER BY u.name").all();
+  const gen = db.prepare("SELECT id, user_id, file_name, created_at FROM generated_docs WHERE kind = 'offer_letter' AND user_id IS NOT NULL ORDER BY created_at DESC").all();
+  const mine = db.prepare("SELECT id, user_id, candidate_name, created_at FROM offer_letters ORDER BY created_at DESC").all();
+  res.json(staff.map((u) => {
+    const docs = gen.filter((g) => g.user_id === u.id).map((g) => ({ id: g.id, file_name: g.file_name, created_at: g.created_at }));
+    const made = mine.filter((m) => m.user_id === u.id || String(m.candidate_name).trim().toLowerCase() === String(u.name).trim().toLowerCase()).map((m) => ({ id: m.id, created_at: m.created_at }));
+    return { ...u, docs, made, has: docs.length + made.length > 0 };
+  }));
+});
+
 router.post("/offer-letters", requireAuth, requirePermission("staff:manage"), (req, res) => {
   const b = req.body || {};
   const { candidateName, roleTitle, department, startDate, userId } = b;
   if (!candidateName || !roleTitle) return res.status(400).json({ error: "candidateName and roleTitle are required" });
-  const data = { candidateName, roleTitle, department, startDate, userId, gross: b.gross ?? b.salaryText, retention: b.retention ?? b.retained, payoutDay: b.payoutDay, probation: b.probation, hours: b.hours, duties: b.duties, address: b.address, letterDate: b.letterDate };
-  let { text: bodyText, html } = renderLetter(getTemplate() || DEFAULT_TEMPLATE, data);
+  const data = letterData({ ...b, userId });
+  let { text: bodyText, html } = renderLetter(typeof b.editedText === "string" && b.editedText.trim() ? b.editedText : (getTemplate() || DEFAULT_TEMPLATE), data);
   // Role SOPs are attached automatically: they are listed in the letter and show up in the person's own app to read.
   const sops = sopsForRole(department, roleTitle);
   if (sops.length) {
