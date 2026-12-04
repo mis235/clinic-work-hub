@@ -34,6 +34,8 @@ We are pleased to formally offer you the position of {{role}} at Dr. Nishita's C
 
 **Offer Details:**
 - Job Title: {{role}}
+[[if department]]- Department: {{department}}
+[[/if]]- Working Hours / Shift Timings: {{hours}}
 - Salary Components:
   - Salary: {{gross}} per month (gross)
   - Net Monthly Salary: {{net}} per month
@@ -136,11 +138,11 @@ The Employer will comply with all applicable labour and employment laws. You agr
 `;
 
 const ord = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"));
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+// Dates in the letter are written day/month/year, e.g. 09/10/2026
 export function longDate(d) {
   const x = d ? new Date(d + "T00:00:00Z") : new Date(Date.now() + 19800000);
   if (Number.isNaN(x.getTime())) return String(d || "");
-  return `${String(x.getUTCDate()).padStart(2, "0")}${ord(x.getUTCDate()).slice(-2)} ${MONTHS[x.getUTCMonth()]} ${x.getUTCFullYear()}`;
+  return `${String(x.getUTCDate()).padStart(2, "0")}/${String(x.getUTCMonth() + 1).padStart(2, "0")}/${x.getUTCFullYear()}`;
 }
 const num = (v) => Number(String(v ?? "").replace(/[^\d.]/g, "")) || 0;
 const rupee = (n) => "₹ " + Number(n).toLocaleString("en-IN");
@@ -170,7 +172,7 @@ export function renderLetter(template, data) {
   for (const raw of t.split("\n")) {
     if (raw.trim() === "{{duties}}") dutyList.forEach((x) => lines.push("- " + x)); else lines.push(raw);
   }
-  const fill = (s, bold) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => (v[k] ? (bold && !["address", "date", "department"].includes(k) ? `\u0001${v[k]}\u0002` : v[k]) : ""));
+  const fill = (s, bold) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => (v[k] ? (bold && !["address", "date"].includes(k) ? `\u0001${v[k]}\u0002` : v[k]) : ""));
   const text = lines.map((l) => (l.trim() === "[[gap]]" ? "" : fill(l, false))).join("\n").replace(/\n{3,}/g, "\n\n").replace(/\*\*|__/g, "").trim();
 
   let html = "", sec = 0, list = null, para = [];

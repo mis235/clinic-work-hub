@@ -6,6 +6,16 @@ import MobileTopBar from "../components/MobileTopBar.jsx";
 import TemplateStudio from "../components/TemplateStudio.jsx";
 
 const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+const dmy = (d) => { const m = String(d || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; };
+const parseDmy = (t) => { const m = String(t).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/); if (!m) return ""; const d = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); return d.getUTCDate() === +m[1] && d.getUTCMonth() === +m[2] - 1 ? `${m[3]}-${String(m[2]).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}` : ""; };
+// A date box that always reads day/month/year (dd/mm/yyyy), whatever the phone or computer language.
+function DateField({ value, onChange, placeholder = "dd/mm/yyyy" }) {
+  const [t, setT] = useState(dmy(value));
+  useEffect(() => { if (value !== parseDmy(t)) setT(dmy(value)); }, [value]);
+  const bad = t && !parseDmy(t);
+  return <input className="field" inputMode="numeric" placeholder={placeholder} maxLength={10} value={t} style={bad ? { borderColor: "var(--red, #d33)" } : null}
+    onChange={(e) => { let v = e.target.value.replace(/[^\d/]/g, ""); if (/^\d{2}$|^\d{2}\/\d{2}$/.test(v) && v.length > t.length) v += "/"; setT(v); onChange(parseDmy(v)); }} />;
+}
 const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const withLogo = (html) => String(html || "").replace(/__LH__/g, `${window.location.origin}/letterhead.png`);
 const fromText = (t) => `<html><body style="font-family:Times New Roman,serif;padding:24px;line-height:1.6"><pre style="white-space:pre-wrap;font-family:inherit">${esc(t)}</pre></body></html>`;
@@ -19,11 +29,12 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
   const [roster, setRoster] = useState([]);
   const [toast, setToast] = useState("");
   const [shown, setShown] = useState(null);      // the letter on screen: { name, html }
+  const [generated, setGenerated] = useState([]);
   const flash = (m) => { setToast(m); setTimeout(() => setToast(""), 4500); };
   const viewRef = useRef(null);
 
   const refresh = () => api.listOfferLetters().then(setLetters).catch(() => setLetters([]));
-  useEffect(() => { refresh(); api.listCompanies().then(setCompanies).catch(() => {}); api.listRosterFull().then(setRoster).catch(() => {}); }, []);
+  useEffect(() => { refresh(); api.listCompanies().then(setCompanies).catch(() => {}); api.listRosterFull().then(setRoster).catch(() => {}); api.listGeneratedDocs("offer_letter").then(setGenerated).catch(() => {}); }, []);
   const show = (s) => { setShown(s); setTimeout(() => viewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
   const open = (l) => show({ name: l.candidate_name, html: l.body_html || fromText(l.body_text) });
   const Pill = ({ k, children }) => <button className={`pill ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>{children}</button>;
@@ -37,6 +48,7 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
       <div className="main">
         <MobileTopBar title="HR — Offer Letters" onOpenMenu={() => setMobileOpen(true)} />
         <div className="page-head"><h1>Offer Letters</h1></div>
+        <Dashboard letters={letters} generated={generated} roster={roster} onGo={setTab} />
         <div className="pill-row">
           <Pill k="create">Create letter</Pill>
           <Pill k="template">Letter template</Pill>
@@ -49,20 +61,7 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
 
         {tab === "template" && <TemplateEditor flash={flash} />}
 
-        {tab === "list" && (<>
-          {letters === null && <div className="empty">Loading…</div>}
-          {letters?.length === 0 && <div className="empty">No offer letters yet. Open "Create letter" to make the first one.</div>}
-          {letters?.map((l) => (
-            <div key={l.id} className="card" style={{ padding: "12px 16px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{l.candidate_name}</div>
-                  <div className="meta">{l.role_title}{l.department ? ` · ${l.department}` : ""}{l.created_at ? ` · ${String(l.created_at).slice(0, 10)}` : ""}</div>
-                </div>
-                <button className="btn btn-outline btn-sm" onClick={() => open(l)}>Open</button>
-              </div>
-            </div>))}
-        </>)}
+        {tab === "list" && <LetterTable letters={letters} onOpen={open} />}
 
         {tab === "word" && (<>
           <div className="meta" style={{ margin: "4px 0 10px" }}>Use this only if you have your own Word design with {"{{placeholders}}"} and want letters for many people at once.</div>
@@ -73,6 +72,62 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
     </div>
   );
 }
+
+function Dashboard({ letters, generated, roster, onGo }) {
+  const [open, setOpen] = useState(false);
+  const staff = (roster || []).filter((u) => u.active !== 0 && u.active !== false);
+  const have = new Set([...(letters || []).map((l) => String(l.candidate_name).trim().toLowerCase()), ...(generated || []).map((g) => String(g.user_name || "").trim().toLowerCase())]);
+  const missing = staff.filter((u) => !have.has(String(u.name).trim().toLowerCase()));
+  const month = new Date(Date.now() + 19800000).toISOString().slice(0, 7);
+  const thisMonth = (letters || []).filter((l) => String(l.created_at).startsWith(month)).length;
+  const total = (letters?.length || 0) + (generated?.length || 0);
+  const cards = [["Letters created", total, "All letters made in the app"], ["This month", thisMonth, "Created this month"], ["Staff with a letter", staff.length - missing.length, `Out of ${staff.length} active staff`], ["Staff without a letter", missing.length, missing.length ? "Press Show names below" : "Everyone has one"]];
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+        {cards.map(([l, n, sub]) => <div key={l} className="dept-card"><div className="meta">{l}</div><div className="title" style={{ fontSize: 26 }}>{letters === null ? "–" : n}</div><div className="meta" style={{ fontSize: 11.5 }}>{sub}</div></div>)}
+      </div>
+      {missing.length > 0 && letters !== null && (
+        <div className="card" style={{ marginTop: 12, padding: "12px 16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}><div className="meta" style={{ fontWeight: 700 }}>Staff without an offer letter ({missing.length})</div><button className="btn btn-ghost btn-sm" onClick={() => setOpen((x) => !x)}>{open ? "Hide names" : "Show names"}</button></div>
+          {open && <>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>{missing.slice(0, 40).map((u) => <span key={u.id} className="chip" style={{ padding: "3px 10px", borderRadius: 99, background: "var(--surface-2, #f6f1fb)", fontSize: 12.5 }}>{u.name}{u.designation ? <span className="meta"> · {u.designation}</span> : null}</span>)}{missing.length > 40 && <span className="meta">+{missing.length - 40} more</span>}</div>
+          <div style={{ marginTop: 8 }}><button className="btn btn-outline btn-sm" onClick={() => onGo("create")}>Create a letter</button></div></>}
+        </div>)}
+    </div>
+  );
+}
+
+function LetterTable({ letters, onOpen }) {
+  const [q, setQ] = useState("");
+  if (letters === null) return <div className="empty">Loading…</div>;
+  const rows = letters.filter((l) => !q.trim() || `${l.candidate_name} ${l.role_title} ${l.department || ""}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <div className="card" style={{ overflowX: "auto" }}>
+      <div className="card-head" style={{ flexWrap: "wrap", gap: 8 }}>
+        <div><span className="name">Created letters</span><div className="meta">{letters.length} letter{letters.length === 1 ? "" : "s"}</div></div>
+        <input className="field" style={{ maxWidth: 240 }} placeholder="Search name, role, department" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {rows.length === 0 ? <div className="empty">{letters.length ? "No letter matches your search." : 'No offer letters yet. Open "Create letter" to make the first one.'}</div> : (
+        <table className="reg-table" style={{ width: "100%" }}>
+          <thead><tr><th style={{ textAlign: "left" }}>Name</th><th style={{ textAlign: "left" }}>Role</th><th style={{ textAlign: "left" }}>Department</th><th>Joining</th><th>Gross / month</th><th>Created</th><th></th></tr></thead>
+          <tbody>{rows.map((l) => (
+            <tr key={l.id}>
+              <td style={{ textAlign: "left", fontWeight: 600 }}>{l.candidate_name}</td>
+              <td style={{ textAlign: "left" }}>{l.role_title}</td>
+              <td style={{ textAlign: "left" }}>{l.department || "–"}</td>
+              <td>{dmy(l.start_date) || "–"}</td>
+              <td>{Number(String(l.salary_text || "").replace(/[^\d.]/g, "")) ? "₹ " + Number(String(l.salary_text).replace(/[^\d.]/g, "")).toLocaleString("en-IN") : "–"}</td>
+              <td>{dmy(l.created_at)}</td>
+              <td><button className="btn btn-outline btn-sm" onClick={() => onOpen(l)}>Open</button></td>
+            </tr>))}</tbody>
+        </table>)}
+    </div>
+  );
+}
+
+// (kept outside the form so typing never loses the cursor)
+const L = ({ t, children, hint }) => <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 600, alignContent: "start" }}>{t}{children}{hint && <span className="meta" style={{ fontWeight: 400 }}>{hint}</span>}</label>;
 
 function CreateLetter({ roster, flash, onCreated }) {
   const staff = useMemo(() => [...(roster || [])].filter((u) => u.active !== 0 && u.active !== false).sort((a, b) => String(a.name).localeCompare(String(b.name))), [roster]);
@@ -95,7 +150,6 @@ function CreateLetter({ roster, flash, onCreated }) {
     } catch (e) { flash(e.message || "Could not create the letter"); }
     setBusy(false);
   }
-  const L = ({ t, children, hint }) => <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 600, alignContent: "start" }}>{t}{children}{hint && <span className="meta" style={{ fontWeight: 400 }}>{hint}</span>}</label>;
   const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 14, alignItems: "start" };
   return (
     <div className="card">
@@ -116,8 +170,8 @@ function CreateLetter({ roster, flash, onCreated }) {
         <L t="Gross salary per month (₹)"><input className="field" inputMode="numeric" value={f.gross} onChange={(e) => set("gross", e.target.value)} placeholder="e.g. 22000" /></L>
         <L t="Retention bonus per month (₹)" hint="Leave empty if none. The bonus lines are then left out of the letter."><input className="field" inputMode="numeric" value={f.retention} onChange={(e) => set("retention", e.target.value)} placeholder="e.g. 2000" /></L>
         <L t="Net salary per month (₹)" hint="Gross minus retention bonus. Worked out for you."><input className="field" value={num(f.gross) ? net.toLocaleString("en-IN") : ""} disabled /></L>
-        <L t="Joining date"><input className="field" type="date" value={f.start} onChange={(e) => set("start", e.target.value)} /></L>
-        <L t="Letter date"><input className="field" type="date" value={f.letterDate} onChange={(e) => set("letterDate", e.target.value)} /></L>
+        <L t="Joining date"><DateField value={f.start} onChange={(v) => set("start", v)} /></L>
+        <L t="Letter date"><DateField value={f.letterDate} onChange={(v) => set("letterDate", v)} /></L>
         <L t="Salary paid on day"><input className="field" inputMode="numeric" value={f.payoutDay} onChange={(e) => set("payoutDay", e.target.value)} /></L>
         <L t="Probation (months)"><input className="field" inputMode="numeric" value={f.probation} onChange={(e) => set("probation", e.target.value)} /></L>
         <L t="Working hours"><input className="field" value={f.hours} onChange={(e) => set("hours", e.target.value)} /></L>
@@ -126,7 +180,7 @@ function CreateLetter({ roster, flash, onCreated }) {
       <L t="One duty per line" hint="Leave empty to use the standard duties."><textarea className="field" rows={4} value={f.duties} onChange={(e) => set("duties", e.target.value)} placeholder={"Perform skin, hair, and aesthetic treatments according to clinic protocols\nAssist with patient consultations"} /></L>
       <div style={{ marginTop: 16, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <button className="btn btn-primary" disabled={!ready || busy} onClick={create}>{busy ? "Creating…" : "Create letter"}</button>
-        {!ready && <span className="meta">Fill the name, job role and gross salary to continue.</span>}
+        {!ready && <span className="meta">Fill the name, job role, gross salary and both dates (dd/mm/yyyy) to continue.</span>}
         {f.who && <span className="meta">The person will also see it in their own app.</span>}
       </div>
     </div>
@@ -202,9 +256,9 @@ function TemplateEditor({ flash }) {
           {!isDefault && <button className="btn btn-ghost btn-sm" onClick={reset}>Back to standard</button>}
         </div>
       </div>
-      <div className="meta" style={{ marginBottom: 6 }}>Click a name to put it into the letter where your cursor is. It is replaced by the real details for each person.</div>
+      <div className="meta" style={{ marginBottom: 6 }}>Details marked ✓ are already in the letter. Details marked + are not in it yet: click one to add it where your cursor is. Each is replaced by the real details for each person.</div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-        {fields.map((p) => <button key={p.key} type="button" className="btn btn-outline btn-sm" onClick={() => insert(`{{${p.key}}}`)}>{p.label}</button>)}
+        {fields.map((p) => { const used = text.includes(`{{${p.key}}}`); return <button key={p.key} type="button" className={`btn btn-sm ${used ? "btn-primary" : "btn-outline"}`} title={used ? "Already in the letter" : "Not in the letter yet. Click to add it"} onClick={() => insert(`{{${p.key}}}`)}>{used ? "✓ " : "+ "}{p.label}</button>; })}
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => insert("\n---\n")}>New page</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => insert("\n## ")}>Numbered heading</button>
       </div>
