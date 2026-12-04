@@ -569,6 +569,10 @@ try {
     const { default: PizZip } = await import("pizzip"); const zz = new PizZip(dxb);
     const docXml = zz.file("word/document.xml").asText();
     ok("offer letter: Word download is a real .docx on the clinic template (letterhead header, footer with page numbers, signature lines)", dx.status === 200 && dxb.slice(0, 2).toString() === "PK" && !!zz.file("word/header1.xml") && !!zz.file("word/media/image1.png") && zz.file("word/footer1.xml").asText().includes("NUMPAGES") && docXml.includes("Test Person") && docXml.includes("_____") && docXml.includes("Employee Signature") && docXml.includes("footerReference"), String(dx.status));
+    const lx = (await call("POST", "/api/hr/offer-letters", body, admin)).body;
+    const rm = (await call("POST", "/api/hr/offer-letters/remove", { ids: [lx.id] }, admin)).body;
+    ok("offer letter: a created letter can be removed", rm.removed === 1 && !(await call("GET", "/api/hr/offer-letters", null, admin)).body.some((x) => x.id === lx.id));
+    ok("offer letter: removing needs the right access", (await call("POST", "/api/hr/offer-letters/remove", { ids: [l1.id] }, stoken)).status === 403 && (await call("POST", "/api/hr/offer-letters/remove", {}, admin)).status === 400);
     const saved = t0.text.replace("**Dr. Nishita Ranka**", "**Dr. Test Signatory**");
     ok("offer template: can be edited and saved", (await call("PUT", "/api/hr/offer-template", { text: saved }, admin)).status === 200);
     const l3 = (await call("POST", "/api/hr/offer-letters", body, admin)).body;

@@ -58,7 +58,7 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
 
         {tab === "template" && <TemplateEditor flash={flash} />}
 
-        {tab === "list" && <LetterTable letters={letters} onOpen={open} />}
+        {tab === "list" && <LetterTable letters={letters} onOpen={open} onChanged={() => { refresh(); setShown(null); }} flash={flash} />}
 
         {toast && <div className="toast">{toast}</div>}
       </div>
@@ -66,28 +66,42 @@ export default function OfferLettersPage({ user, onLogout, onBack }) {
   );
 }
 
-function LetterTable({ letters, onOpen }) {
-  const [q, setQ] = useState("");
+function LetterTable({ letters, onOpen, onChanged, flash }) {
+  const [q, setQ] = useState(""), [sel, setSel] = useState(new Set()), [busy, setBusy] = useState(false);
   if (letters === null) return <div className="empty">Loading…</div>;
-  const rows = letters.filter((l) => !q.trim() || `${l.candidate_name} ${l.role_title} ${l.department || ""}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const rows = letters.filter((l) => !q.trim() || `${l.candidate_name} ${l.role_title}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const toggle = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const allOn = rows.length > 0 && rows.every((l) => sel.has(l.id));
+  async function remove(ids, label) {
+    if (!window.confirm(`Remove ${label}? This cannot be undone. Letters uploaded in Staff Profiles are not affected.`)) return;
+    setBusy(true);
+    try { const r = await api.removeOfferLetters(ids); flash(`${r.removed} letter${r.removed === 1 ? "" : "s"} removed.`); setSel(new Set()); onChanged(); } catch (e) { flash(e.message); }
+    setBusy(false);
+  }
   return (
     <div className="card" style={{ overflowX: "auto" }}>
       <div className="card-head" style={{ flexWrap: "wrap", gap: 8 }}>
         <div><span className="name">Created letters</span><div className="meta">{letters.length} letter{letters.length === 1 ? "" : "s"}</div></div>
-        <input className="field" style={{ maxWidth: 240 }} placeholder="Search name, role, department" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          {sel.size > 0 && <button className="btn btn-sm" style={{ background: "#fdecec", color: "#b42318" }} disabled={busy} onClick={() => remove([...sel], `${sel.size} selected letter${sel.size === 1 ? "" : "s"}`)}>Remove selected ({sel.size})</button>}
+          <input className="field" style={{ maxWidth: 240 }} placeholder="Search name or role" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
       </div>
       {rows.length === 0 ? <div className="empty">{letters.length ? "No letter matches your search." : 'No offer letters yet. Open "Create letter" to make the first one.'}</div> : (
         <table className="reg-table" style={{ width: "100%" }}>
-          <thead><tr><th style={{ textAlign: "left" }}>Name</th><th style={{ textAlign: "left" }}>Role</th><th style={{ textAlign: "left" }}>Department</th><th>Joining</th><th>Gross / month</th><th>Created</th><th></th></tr></thead>
+          <thead><tr><th style={{ width: 34 }}><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(rows.map((l) => l.id)))} title="Select all" /></th><th style={{ textAlign: "left" }}>Name</th><th style={{ textAlign: "left" }}>Role</th><th>Joining</th><th>Gross / month</th><th>Created</th><th></th></tr></thead>
           <tbody>{rows.map((l) => (
             <tr key={l.id}>
+              <td><input type="checkbox" checked={sel.has(l.id)} onChange={() => toggle(l.id)} /></td>
               <td style={{ textAlign: "left", fontWeight: 600 }}>{l.candidate_name}</td>
               <td style={{ textAlign: "left" }}>{l.role_title}</td>
-              <td style={{ textAlign: "left" }}>{l.department || "–"}</td>
               <td>{dmy(l.start_date) || "–"}</td>
               <td>{Number(String(l.salary_text || "").replace(/[^\d.]/g, "")) ? "₹ " + Number(String(l.salary_text).replace(/[^\d.]/g, "")).toLocaleString("en-IN") : "–"}</td>
               <td>{dmy(l.created_at)}</td>
-              <td><button className="btn btn-outline btn-sm" onClick={() => onOpen(l)}>Open</button></td>
+              <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
+                <button className="btn btn-outline btn-sm" onClick={() => onOpen(l)}>Open</button>{" "}
+                <button className="btn btn-ghost btn-sm" style={{ color: "#b42318" }} disabled={busy} onClick={() => remove([l.id], `the letter for ${l.candidate_name}`)}>Remove</button>
+              </td>
             </tr>))}</tbody>
         </table>)}
     </div>

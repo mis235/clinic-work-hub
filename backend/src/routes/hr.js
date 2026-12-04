@@ -230,6 +230,14 @@ router.post("/offer-letters/docx", requireAuth, requirePermission("staff:manage"
   res.setHeader("Content-Disposition", `attachment; filename="Offer-letter-${safe}.docx"`);
   res.send(buildDocx(markup, { name }));
 });
+// Remove letters made here (one or several). Letters uploaded in a Staff Profile are not touched.
+router.post("/offer-letters/remove", requireAuth, requirePermission("staff:manage"), (req, res) => {
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(String).slice(0, 500);
+  if (!ids.length) return res.status(400).json({ error: "Choose a letter to remove" });
+  const del = db.prepare("DELETE FROM offer_letters WHERE id = ?");
+  let n = 0; db.transaction(() => ids.forEach((id) => { n += del.run(id).changes; }))();
+  res.json({ ok: true, removed: n });
+});
 // Which staff already have an offer letter: made here, or uploaded in their Staff Profile.
 router.get("/offer-letters/coverage", requireAuth, requirePermission("staff:manage"), (req, res) => {
   const staff = db.prepare("SELECT u.id, u.name, u.designation, d.name AS department FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.active = 1 ORDER BY u.name").all();

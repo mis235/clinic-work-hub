@@ -319,6 +319,7 @@ export const api = {
   listOfferLetters: () => req("/api/hr/offer-letters"),
   draftOfferLetter: (payload) => req("/api/hr/offer-letters/draft", { method: "POST", body: payload }),
   offerCoverage: () => req("/api/hr/offer-letters/coverage"),
+  removeOfferLetters: (ids) => req("/api/hr/offer-letters/remove", { method: "POST", body: { ids } }),
   downloadOfferDocx: (payload) => downloadFile("/api/hr/offer-letters/docx", "Offer-letter.docx", { method: "POST", body: payload }),
   offerTemplate: () => req("/api/hr/offer-template"),
   saveOfferTemplate: (text) => req("/api/hr/offer-template", { method: "PUT", body: { text } }),
