@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
+import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import db from "../db.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
@@ -231,6 +233,23 @@ router.post("/offer-letters/docx", requireAuth, requirePermission("staff:manage"
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
   res.setHeader("Content-Disposition", `attachment; filename="Offer-letter-${safe}.docx"`);
   res.send(buildDocx(markup, { name }));
+});
+// The same letter as a PDF (made from the Word file, so the letterhead is on every page exactly as in Word).
+router.post("/offer-letters/pdf", requireAuth, requirePermission("staff:manage"), async (req, res) => {
+  let { markup, id, name } = req.body || {};
+  if (!markup && id) { const r = db.prepare("SELECT candidate_name, body_markup, body_text FROM offer_letters WHERE id = ?").get(id); if (r) { markup = r.body_markup || r.body_text; name = name || r.candidate_name; } }
+  if (!markup || String(markup).trim().length < 20) return res.status(400).json({ error: "No letter to download" });
+  const safe = String(name || "offer-letter").replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "") || "offer-letter";
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "offer-"));
+  try {
+    fs.writeFileSync(path.join(dir, "letter.docx"), buildDocx(markup, { name }));
+    await new Promise((ok, no) => execFile("soffice", ["--headless", "-env:UserInstallation=file://" + dir + "/profile", "--convert-to", "pdf", "--outdir", dir, path.join(dir, "letter.docx")], { timeout: 90000 }, (e) => (e ? no(e) : ok())));
+    const pdf = fs.readFileSync(path.join(dir, "letter.pdf"));
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="Offer-letter-${safe}.pdf"`);
+    res.send(pdf);
+  } catch { res.status(500).json({ error: "Could not make the PDF. Use Download Word instead." }); }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 // Remove letters made here (one or several). Letters uploaded in a Staff Profile are not touched.
 router.post("/offer-letters/remove", requireAuth, requirePermission("staff:manage"), (req, res) => {

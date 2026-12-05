@@ -321,6 +321,7 @@ export const api = {
   offerCoverage: () => req("/api/hr/offer-letters/coverage"),
   removeOfferLetters: (ids) => req("/api/hr/offer-letters/remove", { method: "POST", body: { ids } }),
   downloadOfferDocx: (payload) => downloadFile("/api/hr/offer-letters/docx", "Offer-letter.docx", { method: "POST", body: payload }),
+  downloadOfferPdf: (payload) => downloadFile("/api/hr/offer-letters/pdf", "Offer-letter.pdf", { method: "POST", body: payload }),
   offerTemplate: () => req("/api/hr/offer-template"),
   saveOfferTemplate: (text) => req("/api/hr/offer-template", { method: "PUT", body: { text } }),
   resetOfferTemplate: () => req("/api/hr/offer-template/reset", { method: "POST", body: {} }),

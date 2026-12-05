@@ -13,6 +13,8 @@ RUN cd frontend && npm run build
 
 FROM node:20-bookworm-slim
 ENV NODE_ENV=production PORT=4000 DATA_DIR=/data DOTENV_CONFIG_PATH=/data/.env NO_HTTPS=1 TZ=Asia/Kolkata
+# LibreOffice (Writer only) turns the offer-letter Word file into a PDF with the letterhead on every page
+RUN apt-get update && apt-get install -y --no-install-recommends libreoffice-writer fonts-liberation && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/backend/node_modules backend/node_modules
 COPY backend backend

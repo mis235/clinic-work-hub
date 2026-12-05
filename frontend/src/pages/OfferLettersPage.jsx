@@ -215,13 +215,15 @@ function LetterView({ letter, onClose, flash }) {
   const file = (letter.name || "offer-letter").replace(/[^\w]+/g, "-");
   const print = () => { try { ref.current.contentWindow.focus(); ref.current.contentWindow.print(); } catch { flash("Could not open the print window."); } };
   const word = () => api.downloadOfferDocx({ id: letter.id, markup: letter.markup || undefined, name: letter.name }).catch((e) => flash(e.message));
+  const pdf = () => api.downloadOfferPdf({ id: letter.id, markup: letter.markup || undefined, name: letter.name }).catch((e) => flash(e.message));
   return (
     <div className="card" style={{ marginTop: 14, borderColor: "var(--primary)" }}>
       <div className="card-head" style={{ gap: 8, flexWrap: "wrap" }}>
         <div><span className="name">Offer letter · {letter.name}</span></div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <button className="btn btn-primary btn-sm" onClick={print}>Print / Save as PDF</button>
+          <button className="btn btn-primary btn-sm" onClick={pdf}>Download PDF</button>
           <button className="btn btn-outline btn-sm" onClick={word}>Download Word</button>
+          <button className="btn btn-outline btn-sm" onClick={print}>Print</button>
           <button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button>
         </div>
       </div>
