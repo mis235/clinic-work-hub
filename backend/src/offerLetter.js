@@ -38,7 +38,6 @@ We are pleased to formally offer you the position of {{role}} at Dr. Nishita's C
 
 **Offer Details:**
 - Job Title: {{role}}
-- Working Hours / Shift Timings: {{hours}}
 - Salary Components:
   - Salary: {{gross}} per month (gross)
   - Net Monthly Salary: {{net}} per month
@@ -78,9 +77,6 @@ Employee Signature
 
 ## Employment Duration and Probation
 Your employment commences on {{joining_date}}. You are subject to a probation period of {{probation}} months from the date of joining. The Employer reserves the right to terminate your employment during or at the end of the probation period if your performance is deemed unsatisfactory.
-
-## Working Hours
-Your standard working hours are {{hours}}, which includes a 30-minute lunch break. Shift timings are subject to change based on the clinic's operational needs.
 
 ## Paid Time Off and Leave
 You are entitled to 12 days of paid time off (PTO) per year, accruing at 1 day per month. PTO may be used for vacation, illness, or family emergencies and must be utilised within the calendar year, it cannot be carried forward. You must provide at least 2 weeks' written notice for planned leave. In genuine emergencies, you must inform management at the earliest possible time. Documentary evidence may be required.
