@@ -11,10 +11,11 @@ const FONT = '<w:rFonts w:ascii="Times New Roman" w:eastAsia="Times New Roman" w
 
 // "**bold**" and "__underline__" inside a line -> Word runs
 function runs(line, base = {}) {
-  const out = []; let bold = !!base.bold, under = !!base.under, buf = "";
-  const flush = () => { if (buf) { out.push(`<w:r><w:rPr>${FONT}${bold ? "<w:b/>" : ""}${under ? '<w:u w:val="single"/>' : ""}<w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${esc(buf)}</w:t></w:r>`); buf = ""; } };
+  const out = []; let bold = !!base.bold, under = !!base.under, sup = false, buf = "";
+  const flush = () => { if (buf) { out.push(`<w:r><w:rPr>${FONT}${bold ? "<w:b/>" : ""}${under ? '<w:u w:val="single"/>' : ""}${sup ? '<w:vertAlign w:val="superscript"/>' : ""}<w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${esc(buf)}</w:t></w:r>`); buf = ""; } };
   for (let i = 0; i < line.length; i++) {
     if (line.startsWith("**", i)) { flush(); bold = !bold; i++; continue; }
+    if (line.startsWith("^^", i)) { flush(); sup = !sup; i++; continue; }
     if (line.startsWith("__", i)) { flush(); under = !under; i++; continue; }
     buf += line[i];
   }
@@ -63,8 +64,7 @@ export function buildDocx(markup, { name = "" } = {}) {
   const small = (t) => `<w:r><w:rPr>${FONT}<w:color w:val="555555"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
   const fld = (c) => `<w:r><w:rPr>${FONT}<w:color w:val="555555"/><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr>${FONT}<w:sz w:val="18"/></w:rPr><w:instrText xml:space="preserve"> ${c} </w:instrText></w:r><w:r><w:rPr>${FONT}<w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr>${FONT}<w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr>${FONT}<w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>`;
   const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
-    + `<w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="BBBBBB"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="9298"/></w:tabs><w:spacing w:before="0" w:after="0"/></w:pPr>`
-    + `${small(withInitials ? "Initials:   Employer ________     Employee ________" : "")}<w:r><w:tab/></w:r>${small("Page ")}${fld("PAGE")}${small(" of ")}${fld("NUMPAGES")}</w:p></w:ftr>`;
+    + `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p></w:ftr>`;
   zip.file("word/footer1.xml", footer);
   let rels = zip.file("word/_rels/document.xml.rels").asText();
   rels = rels.replace("</Relationships>", '<Relationship Id="rIdFtr1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>');

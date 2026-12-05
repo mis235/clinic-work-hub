@@ -167,7 +167,7 @@ router.get("/offer-letters", requireAuth, requirePermission("staff:manage"), (re
 try { for (const [c, d] of [["body_html", "body_html TEXT"], ["data_json", "data_json TEXT"], ["body_markup", "body_markup TEXT"]]) if (!db.prepare("PRAGMA table_info(offer_letters)").all().some((x) => x.name === c)) db.exec(`ALTER TABLE offer_letters ADD COLUMN ${d}`); } catch {}
 db.exec("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)");
 // Working hours were taken out of the letter: drop them from an older saved template too.
-const dropHours = (t) => String(t || "").split("\n").filter((l) => !/\{\{hours\}\}/.test(l) && !/^\s*\[\[initials\]\]\s*$/.test(l)).join("\n").replace(/^## Working Hours\s*\n+/m, "");
+const dropHours = (t) => String(t || "").split("\n").filter((l) => !/^\s*\[\[initials\]\]\s*$/.test(l)).join("\n");
 const getTemplate = () => dropHours(db.prepare("SELECT value FROM app_settings WHERE key = 'offer_template'").get()?.value || "");
 const LH = (html) => html;
 

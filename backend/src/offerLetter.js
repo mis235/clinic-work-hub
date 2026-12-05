@@ -37,6 +37,7 @@ We are pleased to formally offer you the position of {{role}} at Dr. Nishita's C
 
 **Offer Details:**
 - Job Title: {{role}}
+- Working Hours / Shift Timings: 9:30 AM to 7:00 PM (Monday to Saturday)
 - Salary Components:
   - Salary: {{gross}} per month (gross)
   - Net Monthly Salary: {{net}} per month
@@ -76,6 +77,9 @@ Employee Signature
 
 ## Employment Duration and Probation
 Your employment commences on {{joining_date}}. You are subject to a probation period of {{probation}} months from the date of joining. The Employer reserves the right to terminate your employment during or at the end of the probation period if your performance is deemed unsatisfactory.
+
+## Working Hours
+Your standard working hours are 9:30 AM to 7:00 PM (Monday to Saturday), which includes a 30-minute lunch break. Shift timings are subject to change based on the clinic's operational needs.
 
 ## Paid Time Off and Leave
 You are entitled to 12 days of paid time off (PTO) per year, accruing at 1 day per month. PTO may be used for vacation, illness, or family emergencies and must be utilised within the calendar year, it cannot be carried forward. You must provide at least 2 weeks' written notice for planned leave. In genuine emergencies, you must inform management at the earliest possible time. Documentary evidence may be required.
@@ -136,11 +140,12 @@ The Employer will comply with all applicable labour and employment laws. You agr
 `;
 
 const ord = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"));
-// Dates in the letter are written day/month/year, e.g. 09/10/2026
+// Dates in the letter are written like 22nd June 2026 (the ^^nd^^ marks the small raised letters)
 export function longDate(d) {
   const x = d ? new Date(d + "T00:00:00Z") : new Date(Date.now() + 19800000);
   if (Number.isNaN(x.getTime())) return String(d || "");
-  return `${String(x.getUTCDate()).padStart(2, "0")}/${String(x.getUTCMonth() + 1).padStart(2, "0")}/${x.getUTCFullYear()}`;
+  const n = x.getUTCDate();
+  return `${String(n).padStart(2, "0")}^^${ord(n).replace(/^\d+/, "")}^^ ${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][x.getUTCMonth()]} ${x.getUTCFullYear()}`;
 }
 const num = (v) => Number(String(v ?? "").replace(/[^\d.]/g, "")) || 0;
 const rupee = (n) => "₹ " + Number(n).toLocaleString("en-IN");
@@ -182,10 +187,10 @@ export function renderLetter(template, data) {
     if (raw.trim() === "{{duties}}") dutyList.forEach((x) => lines.push("- " + x)); else lines.push(raw);
   }
   const fill = (s, bold) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => (v[k] ? (bold && !["address", "date"].includes(k) ? `\u0001${v[k]}\u0002` : v[k]) : ""));
-  const text = lines.filter((l) => l.trim() !== "[[initials]]").map((l) => (/^\[\[(gap|line)\]\]$/.test(l.trim()) ? "" : l.trim() === "[[dateline]]" ? "Date:  ____ / ____ / ________" : fill(l, false))).join("\n").replace(/\n{3,}/g, "\n\n").replace(/\*\*|__/g, "").trim();
+  const text = lines.filter((l) => l.trim() !== "[[initials]]").map((l) => (/^\[\[(gap|line)\]\]$/.test(l.trim()) ? "" : l.trim() === "[[dateline]]" ? "Date:  ____ / ____ / ________" : fill(l, false))).join("\n").replace(/\n{3,}/g, "\n\n").replace(/\*\*|__|\^\^/g, "").trim();
 
   let html = "", sec = 0, list = null, para = [];
-  const inline = (s) => esc(fill(s, true)).replace(/\n/g, "<br>").replace(/\u0001/g, "<b>").replace(/\u0002/g, "</b>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/__(.+?)__/g, "<u>$1</u>");
+  const inline = (s) => esc(fill(s, true)).replace(/\n/g, "<br>").replace(/\u0001/g, "<b>").replace(/\u0002/g, "</b>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/\^\^(.+?)\^\^/g, "<sup>$1</sup>");
   const flushPara = () => { if (para.length) { html += `<p>${para.map(inline).join("<br>")}</p>`; para = []; } };
   const flushList = () => { if (list) { html += list.map((it) => `<li>${inline(it.t)}${it.sub.length ? `<ul class="s">${it.sub.map((s) => `<li>${inline(s)}</li>`).join("")}</ul>` : ""}</li>`).join("").replace(/^/, "<ul>") + "</ul>"; list = null; } };
   for (const raw of lines) {
