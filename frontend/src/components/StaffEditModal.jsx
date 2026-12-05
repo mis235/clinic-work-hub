@@ -1,4 +1,5 @@
 import { useState } from "react";
+import DateInput from "./DateInput.jsx";
 import { api } from "../api.js";
 import Avatar from "./Avatar.jsx";
 
@@ -91,7 +92,7 @@ export default function StaffEditModal({ staff, shiftRoles, managers = [], depar
           <div><label className="field-label">Reports to</label>
             <select className="field" value={f.reportingTo} onChange={set("reportingTo")}>
               <option value="">— Select —</option>{managers.map((m) => <option key={m} value={m}>{m}</option>)}</select></div>
-          <div><label className="field-label">Date of Joining</label><input className="field" type="date" value={f.joinedAt} onChange={set("joinedAt")} /></div>
+          <div><label className="field-label">Date of Joining</label><DateInput className="field"  value={f.joinedAt} onChange={set("joinedAt")} /></div>
           <div><label className="field-label">Shift Checklist Role</label>
             <select className="field" value={f.shiftRole} onChange={set("shiftRole")}>
               <option value="">— None —</option>{shiftRoles.map((r) => <option key={r} value={r}>{r}</option>)}</select></div>
@@ -119,7 +120,7 @@ export default function StaffEditModal({ staff, shiftRoles, managers = [], depar
           <div><label className="field-label">WhatsApp / Mobile</label><input className="field" value={f.phone} onChange={set("phone")} placeholder="+91XXXXXXXXXX" /></div>
           <div><label className="field-label">Alternate Number</label><input className="field" value={f.altPhone} onChange={set("altPhone")} /></div>
           <div><label className="field-label">Email</label><input className="field" type="email" value={f.email} onChange={set("email")} /></div>
-          <div><label className="field-label">Date of birth (day & month used)</label><input className="field" type="date" value={f.birthday} onChange={set("birthday")} /></div>
+          <div><label className="field-label">Date of birth (day & month used)</label><DateInput className="field"  value={f.birthday} onChange={set("birthday")} /></div>
           <div><label className="field-label">Gender</label>
             <select className="field" value={f.gender} onChange={set("gender")}>{["", "Female", "Male", "Other"].map((t) => <option key={t} value={t}>{t || "— Select —"}</option>)}</select></div>
           <div><label className="field-label">Blood Group</label>

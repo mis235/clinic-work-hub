@@ -1,4 +1,5 @@
 import Avatar from "../components/Avatar.jsx";
+import { fmtDate } from "../components/DateInput.jsx";
 import { useEffect, useState } from "react";
 import { navItemsFor } from "../navItems.js";
 import { api } from "../api.js";
@@ -163,7 +164,7 @@ export default function StaffProfilePage({ user, staffId, isStaffLayout, onLogou
             {p.shiftChecklist.recent.map((r) => (
               <div key={r.workDate + r.shift} className="task-row">
                 <div>
-                  <div className="title">{r.workDate} · {r.shift}</div>
+                  <div className="title">{fmtDate(r.workDate)} · {r.shift}</div>
                   <div className="meta">{r.completed}/{r.total} items{r.hasPhoto ? " · photo attached" : ""}</div>
                 </div>
                 <span className={`badge ${pctClass(r.completionPct)}`}>{r.completionPct}%</span>

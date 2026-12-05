@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DateInput from "./DateInput.jsx";
 import { api } from "../api.js";
 import Avatar from "./Avatar.jsx";
 
@@ -63,9 +64,9 @@ export function DoctorRota({ flash }) {
   return (
     <>
       <form className="card" onSubmit={add} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
-        <input className="field" type="date" style={{ width: 150 }} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} required />
+        <DateInput className="field"  style={{ width: 150 }} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} required />
         <span className="meta">to</span>
-        <input className="field" type="date" style={{ width: 150 }} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} required />
+        <DateInput className="field"  style={{ width: 150 }} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} required />
         <select className="field" style={{ width: 170 }} value={f.userId} onChange={(e) => setF({ ...f, userId: e.target.value })} required>
           <option value="">Doctor…</option>{d.doctors.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>

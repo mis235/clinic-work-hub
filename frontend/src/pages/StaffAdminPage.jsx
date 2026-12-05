@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import DateInput from "../components/DateInput.jsx";
 import { api } from "../api.js";
 import { navItemsFor } from "../navItems.js";
 import Sidebar from "../components/Sidebar.jsx";
@@ -230,7 +231,7 @@ function AddStaffModal({ departments, shiftRoles, onClose, onDone }) {
           <div><label className="field-label">Access Level</label><select className="field" value={f.roleName} onChange={set("roleName")}><option value="staff">Staff</option><option value="manager">Manager</option></select></div>
           <div><label className="field-label">Designation</label><input className="field" value={f.designation} onChange={set("designation")} /></div>
           <div><label className="field-label">Email</label><input className="field" type="email" value={f.email} onChange={set("email")} /></div>
-          <div><label className="field-label">Date of Joining</label><input className="field" type="date" value={f.joinedAt} onChange={set("joinedAt")} /></div>
+          <div><label className="field-label">Date of Joining</label><DateInput className="field"  value={f.joinedAt} onChange={set("joinedAt")} /></div>
           <div><label className="field-label">Shift Checklist Role</label><select className="field" value={f.shiftRole} onChange={set("shiftRole")}><option value="">— None —</option>{shiftRoles.map((r) => <option key={r}>{r}</option>)}</select></div>
           <div><label className="field-label">Starting PIN (4 digits)</label><input className="field" maxLength={4} value={f.pin} onChange={set("pin")} /></div>
         </div>

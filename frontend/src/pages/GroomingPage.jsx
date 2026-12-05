@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import DateInput from "../components/DateInput.jsx";
 import { navItemsFor } from "../navItems.js";
 import { api, downloadFile } from "../api.js";
 import Sidebar from "../components/Sidebar.jsx";
@@ -72,7 +73,7 @@ export default function GroomingPage({ user, onLogout, onBack, isStaffLayout }) 
           <div className="card">
             <div className="row" style={{ justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
               <div><div className="title">{nice(date)}</div><div className="meta">{d.canMark ? `Tick ✓ if neat, or ✗ and choose the reason, for Morning and Afternoon. “No uniform” or “Grooming issue” adds a ₹${d.fine} fine to the payslip, once a day.` : "View only"}</div></div>
-              <input className="field" type="date" style={{ width: 170 }} value={date} min={`${month}-01`} max={d.today < `${month}-31` ? d.today : `${month}-31`} onChange={(e) => setDate(e.target.value)} />
+              <DateInput className="field"  style={{ width: 170 }} value={date} min={`${month}-01`} max={d.today < `${month}-31` ? d.today : `${month}-31`} onChange={(e) => setDate(e.target.value)} />
             </div>
             <div className="groom-list">
               <div className="groom-head"><span>Staff</span><span>Morning</span><span>Afternoon</span></div>

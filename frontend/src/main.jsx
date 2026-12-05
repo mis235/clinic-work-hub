@@ -1,3 +1,4 @@
+import "./dateFormat.js";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { applyTheme } from "./theme.js";

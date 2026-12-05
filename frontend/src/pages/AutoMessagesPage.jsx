@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DateInput from "../components/DateInput.jsx";
 import { navItemsFor } from "../navItems.js";
 import { api } from "../api.js";
 import Sidebar from "../components/Sidebar.jsx";
@@ -126,7 +127,7 @@ export default function AutoMessagesPage({ user, onLogout, onBack }) {
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                   {DAYS.map((d, i) => { const on = form.weekdays.includes(i); return <button key={d} type="button" className={`btn btn-sm ${on ? "btn-primary" : "btn-outline"}`} onClick={() => setForm({ ...form, weekdays: on ? form.weekdays.filter((x) => x !== i) : [...form.weekdays, i] })}>{d}</button>; })}
                 </div>)}
-              {form.trigger === "once" && <input className="field" type="date" style={{ marginTop: 8 }} value={form.date} onChange={set("date")} />}
+              {form.trigger === "once" && <DateInput className="field"  style={{ marginTop: 8 }} value={form.date} onChange={set("date")} />}
               <label className="field-label">Time</label>
               <input className="field" type="time" value={form.time} onChange={set("time")} />
               <label className="field-label">Who gets it?</label>

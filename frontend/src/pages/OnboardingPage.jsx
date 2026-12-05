@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
+import DateInput from "../components/DateInput.jsx";
 import { navItemsFor } from "../navItems.js";
 import { api } from "../api.js";
 import Sidebar from "../components/Sidebar.jsx";
@@ -228,7 +229,7 @@ function WizardModal({ shiftRoles, managers, departments, onClose, onOpenProfile
             <div className="full"><label className="field-label">Full name *</label><input className="field" value={f.name} onChange={set("name")} autoFocus /></div>
             <div><label className="field-label">WhatsApp / mobile *</label><input className="field" value={f.phone} onChange={set("phone")} placeholder="+91XXXXXXXXXX" /></div>
             <div><label className="field-label">Email</label><input className="field" type="email" value={f.email} onChange={set("email")} /></div>
-            <div><label className="field-label">Date of Birth</label><input className="field" type="date" value={f.birthday} onChange={set("birthday")} /></div>
+            <div><label className="field-label">Date of Birth</label><DateInput className="field"  value={f.birthday} onChange={set("birthday")} /></div>
             <div><label className="field-label">Gender</label><select className="field" value={f.gender} onChange={set("gender")}>{["", "Female", "Male", "Other"].map((t) => <option key={t} value={t}>{t || "— Select —"}</option>)}</select></div>
             <div><label className="field-label">Blood Group</label><select className="field" value={f.bloodGroup} onChange={set("bloodGroup")}>{["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((t) => <option key={t} value={t}>{t || "— Select —"}</option>)}</select></div>
             <div className="full"><label className="field-label">Home Address</label><textarea className="field" style={{ minHeight: 56 }} value={f.address} onChange={set("address")} /></div>
@@ -243,7 +244,7 @@ function WizardModal({ shiftRoles, managers, departments, onClose, onOpenProfile
               <select className="field" value={f.roleName} onChange={set("roleName")}><option value="staff">Staff</option><option value="manager">Manager</option></select></div>
             <div><label className="field-label">Designation / Job Title</label><input className="field" value={f.designation} onChange={set("designation")} /></div>
             <div><label className="field-label">Employment Type</label><select className="field" value={f.employmentType} onChange={set("employmentType")}>{["Full-time", "Part-time", "Contract", "Intern"].map((t) => <option key={t}>{t}</option>)}</select></div>
-            <div><label className="field-label">Date of Joining</label><input className="field" type="date" value={f.joinedAt} onChange={set("joinedAt")} /></div>
+            <div><label className="field-label">Date of Joining</label><DateInput className="field"  value={f.joinedAt} onChange={set("joinedAt")} /></div>
             <div><label className="field-label">Reports to</label><select className="field" value={f.reportingTo} onChange={set("reportingTo")}><option value="">— Select —</option>{managers.map((m) => <option key={m}>{m}</option>)}</select></div>
           </div>
         )}

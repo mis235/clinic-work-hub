@@ -1,4 +1,5 @@
 import Icon from "../components/Icon.jsx";
+import DateInput from "../components/DateInput.jsx";
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import PageShell from "../components/PageShell.jsx";
@@ -89,8 +90,8 @@ function Mine({ cfg }) {
       <div className="card">
         <div className="title" style={{ marginBottom: 4 }}>Apply for Leave</div>
         <div className="form-grid">
-          <div><label className="field-label">From</label><input className="field" type="date" value={f.fromDate} onChange={(e) => setF({ ...f, fromDate: e.target.value, toDate: e.target.value > f.toDate ? e.target.value : f.toDate })} /></div>
-          <div><label className="field-label">To</label><input className="field" type="date" min={f.fromDate} value={f.toDate} onChange={set("toDate")} disabled={f.halfDay} /></div>
+          <div><label className="field-label">From</label><DateInput className="field"  value={f.fromDate} onChange={(e) => setF({ ...f, fromDate: e.target.value, toDate: e.target.value > f.toDate ? e.target.value : f.toDate })} /></div>
+          <div><label className="field-label">To</label><DateInput className="field"  min={f.fromDate} value={f.toDate} onChange={set("toDate")} disabled={f.halfDay} /></div>
           <div><label className="field-label">Reason</label>
             <select className="field" value={f.reasonType} onChange={set("reasonType")}>{cfg.reasons.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}</select></div>
         </div>

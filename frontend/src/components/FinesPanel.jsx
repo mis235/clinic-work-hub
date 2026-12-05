@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DateInput, { fmtDate } from "./DateInput.jsx";
 import { api } from "../api.js";
 
 const CATS = [
@@ -68,7 +69,7 @@ export default function FinesPanel({ month, isAdmin, preset, onChanged, onMonth 
             {CATS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
           </select>
           <input className="field" type="number" min="1" required placeholder="Amount ₹" value={form.amount} onChange={(e) => set("amount", e.target.value)} />
-          <input className="field" type="date" max={todayIST()} value={form.date} onChange={(e) => set("date", e.target.value)} />
+          <DateInput className="field"  max={todayIST()} value={form.date} onChange={(e) => set("date", e.target.value)} />
         </div>
         <input className="field" placeholder="Note (e.g. came at 10:40, no ID card)" value={form.note} onChange={(e) => set("note", e.target.value)} />
         <div className="row" style={{ justifyContent: "space-between" }}>
@@ -88,7 +89,7 @@ export default function FinesPanel({ month, isAdmin, preset, onChanged, onMonth 
           <div key={f.id} className="task-row">
             <div>
               <div className="title">{f.staff_name} · {catLabel(f.category)}</div>
-              <div className="meta">{f.fine_date}{f.department ? ` · ${f.department}` : ""}{f.note ? ` · ${f.note}` : ""}{f.added_by_name ? ` · by ${f.added_by_name}` : ""}</div>
+              <div className="meta">{fmtDate(f.fine_date)}{f.department ? ` · ${f.department}` : ""}{f.note ? ` · ${f.note}` : ""}{f.added_by_name ? ` · by ${f.added_by_name}` : ""}</div>
             </div>
             <div className="right" style={{ gap: 8 }}>
               <span className="badge overdue">{rupee(f.amount)}</span>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DateInput from "../components/DateInput.jsx";
 import { api } from "../api.js";
 import PageShell from "../components/PageShell.jsx";
 
@@ -77,9 +78,9 @@ function StartModal({ onClose, onDone }) {
         <option value="resignation">Resignation</option><option value="termination">Termination</option><option value="contract_end">End of contract</option>
       </select>
       <label className="field-label">Date of Resignation / Notice</label>
-      <input className="field" type="date" value={f.resignationDate} onChange={(e) => pickDate(e.target.value)} />
+      <DateInput className="field"  value={f.resignationDate} onChange={(e) => pickDate(e.target.value)} />
       <label className="field-label">Last working day</label>
-      <input className="field" type="date" value={f.lastWorkingDay} onChange={(e) => { setLwdEdited(true); set("lastWorkingDay", e.target.value); }} />
+      <DateInput className="field"  value={f.lastWorkingDay} onChange={(e) => { setLwdEdited(true); set("lastWorkingDay", e.target.value); }} />
       <label className="field-label">Note (optional)</label>
       <input className="field" value={f.reasonNote} onChange={(e) => set("reasonNote", e.target.value)} placeholder="e.g. higher studies" />
       {err && <div className="login-error" style={{ marginTop: 12 }}>{err}</div>}

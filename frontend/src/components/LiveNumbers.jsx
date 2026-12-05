@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import DateInput, { fmtDate } from "./DateInput.jsx";
 import "../dashboard-original.css";
 import { api } from "../api.js";
 
@@ -92,7 +93,7 @@ function ConvSection({ conv }) {
       <label>Category</label>
       <MultiSelect all={cats} value={catOn || cats} onChange={setCs} summary={sel(catOn, cats, "categories")} />
       <label>Date range</label>
-      <input type="date" className="date-in" value={from} onChange={(e) => setFrom(e.target.value)} /><span style={{ fontSize: 12 }}>to</span><input type="date" className="date-in" value={to} onChange={(e) => setTo(e.target.value)} />
+      <DateInput  className="date-in" value={from} onChange={(e) => setFrom(e.target.value)} /><span style={{ fontSize: 12 }}>to</span><DateInput  className="date-in" value={to} onChange={(e) => setTo(e.target.value)} />
       {!cats.length && <span className="note" style={{ marginLeft: 0 }}>Older years are not split by category</span>}
       <button type="button" className="btn-ghost" style={{ marginLeft: "auto" }} onClick={() => { setYs(null); setCs(null); setPs(null); setFrom(""); setTo(""); setQ(""); }}>Reset filters</button>
     </div>
@@ -381,7 +382,7 @@ function PatientSearch({ initial = "" }) {
           {r.history?.length > 0 && (<>
             <div className="title" style={{ margin: "14px 0 6px" }}>Recent procedures · {r.rows[0].name}</div>
             <table className="reg-table"><thead><tr><th>Date</th><th>Procedure</th><th>Part</th><th>Done by</th></tr></thead>
-              <tbody>{r.history.map((h, i) => <tr key={i}><td>{h.date}</td><td>{h.proc}</td><td>{h.part}</td><td>{h.by}</td></tr>)}</tbody></table>
+              <tbody>{r.history.map((h, i) => <tr key={i}><td>{fmtDate(h.date)}</td><td>{h.proc}</td><td>{h.part}</td><td>{h.by}</td></tr>)}</tbody></table>
           </>)}
         </div>)}
     </div>);

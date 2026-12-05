@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import DateInput from "./DateInput.jsx";
 import { api, assetUrl } from "../api.js";
 
 const todayIST = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
@@ -60,7 +61,7 @@ export default function ChecklistDashboard({ user }) {
     <div className="cd">
       <div className="cd-bar-top">
         <div className="cd-date">
-          <input className="field" type="date" value={date} max={todayIST()} onChange={(e) => setDate(e.target.value)} />
+          <DateInput className="field"  value={date} max={todayIST()} onChange={(e) => setDate(e.target.value)} />
           {date !== todayIST() && <button className="btn btn-outline btn-sm" onClick={() => setDate(todayIST())}>Today</button>}
           <span className="cd-day">{dayLabel(date)}</span>
         </div>

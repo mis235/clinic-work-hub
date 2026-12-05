@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DateInput, { fmtDate } from "../components/DateInput.jsx";
 import { api } from "../api.js";
 import PageShell from "../components/PageShell.jsx";
 import FinesPanel from "../components/FinesPanel.jsx";
@@ -52,7 +53,7 @@ export default function AttendancePage({ user, onLogout, onBack }) {
     <PageShell user={user} active="Attendance" title="Attendance" onLogout={onLogout} onBack={onBack}>
       <div className="page-head row">
         <div><div className="eyebrow">People</div><h1>Attendance</h1></div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="btn btn-outline btn-sm" disabled={dlBusy} onClick={download}>{dlBusy ? "Preparing…" : "⬇ Attendance sheet (Excel)"}</button><input className="field" type="date" style={{ width: 180 }} value={date} max={todayIST()} onChange={(e) => setDate(e.target.value)} /></div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="btn btn-outline btn-sm" disabled={dlBusy} onClick={download}>{dlBusy ? "Preparing…" : "⬇ Attendance sheet (Excel)"}</button><DateInput className="field"  style={{ width: 180 }} value={date} max={todayIST()} onChange={(e) => setDate(e.target.value)} /></div>
       </div>
 
       <div className="dept-grid tile-grid">
@@ -157,8 +158,8 @@ function LateReasonsPanel({ month, ver }) {
   const QUICK = [["Today", () => pick(today, today)], ["Yesterday", () => pick(addDays(-1), addDays(-1))], ["Last 7 days", () => pick(addDays(-6), today)], ["This month", () => pick(today.slice(0, 7) + "-01", today)], ["Last month", () => { const r = monthRange(prevMonth); pick(r.from, r.to); }]];
   const head = (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-      <label className="meta">From</label><input className="field" type="date" style={{ maxWidth: 160 }} value={range.from} max={range.to} onChange={(e) => e.target.value && pick(e.target.value, range.to)} />
-      <label className="meta">To</label><input className="field" type="date" style={{ maxWidth: 160 }} value={range.to} min={range.from} onChange={(e) => e.target.value && pick(range.from, e.target.value)} />
+      <label className="meta">From</label><DateInput className="field"  style={{ maxWidth: 160 }} value={range.from} max={range.to} onChange={(e) => e.target.value && pick(e.target.value, range.to)} />
+      <label className="meta">To</label><DateInput className="field"  style={{ maxWidth: 160 }} value={range.to} min={range.from} onChange={(e) => e.target.value && pick(range.from, e.target.value)} />
       {QUICK.map(([l, fn]) => <button key={l} className="pill" onClick={fn}>{l}</button>)}
       {custom && <button className="pill" onClick={() => { setCustom(false); setRange(monthRange(month)); }}>Follow the register month</button>}
     </div>
@@ -271,7 +272,7 @@ function FacePanel({ date, people, isAdmin, flash }) {
       )}
 
       <div className="card">
-        <div className="title" style={{ marginBottom: 6 }}>Face attendances on {date}</div>
+        <div className="title" style={{ marginBottom: 6 }}>Face attendances on {fmtDate(date)}</div>
         {log.length === 0 && <div className="empty">No face attendances yet.</div>}
         {log.map((l) => (
           <div key={l.id} className="task-row">
@@ -391,7 +392,7 @@ function SheetPanel({ flash, onChanged }) {
         <h3 style={{ marginTop: 0 }}>Remove old attendance</h3>
         <div className="meta">This deletes the attendance entries before the date you choose (the hand-marked P / L / A of the old way). Late fines that came from them are recalculated. Manual fines stay. A safety copy is kept on the server first.</div>
         <div className="meta" style={{ marginTop: 6 }}><b>Do first:</b> press “Send everything now” above (or download the Excel) so you also have the data in Google Sheets.</div>
-        <label className="field-label">Delete everything before</label><input className="field" type="date" style={{ width: 200 }} value={before} max={todayIST()} onChange={(e) => setBefore(e.target.value)} />
+        <label className="field-label">Delete everything before</label><DateInput className="field"  style={{ width: 200 }} value={before} max={todayIST()} onChange={(e) => setBefore(e.target.value)} />
         <div className="meta" style={{ marginTop: 6 }}>{pre ? (pre.count ? `${pre.count} entries will be deleted (${pre.from} to ${pre.to}).` : "Nothing to delete before this date.") : ""}</div>
         <label className="field-label">Type DELETE to confirm</label><input className="field" style={{ width: 200 }} value={word} onChange={(e) => setWord(e.target.value)} />
         <button className="btn btn-primary btn-sm" style={{ marginTop: 10 }} disabled={word !== "DELETE" || !pre?.count} onClick={async () => { try { const r = await api.clearOldAttendance(before, word); setDone(`${r.deleted} entries deleted. Safety copy: ${r.backup || "-"}`); setWord(""); onChanged(); } catch (e) { flash(e.message); } }}>Delete old attendance</button>

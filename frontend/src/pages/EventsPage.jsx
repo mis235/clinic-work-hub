@@ -1,4 +1,5 @@
 import Icon from "../components/Icon.jsx";
+import DateInput from "../components/DateInput.jsx";
 import { useEffect, useState } from "react";
 import { navItemsFor } from "../navItems.js";
 import { api } from "../api.js";
@@ -169,7 +170,7 @@ function EventForm({ item, month, onClose, onSave }) {
           <option value="event">Clinic event</option>
         </select>
         <label className="field-label">Date</label>
-        <input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <DateInput className="field"  value={date} onChange={(e) => setDate(e.target.value)} />
         <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, fontSize: 13.5 }}>
           <input type="checkbox" checked={yearly} onChange={(e) => setYearly(e.target.checked)} /> Repeat every year
         </label>

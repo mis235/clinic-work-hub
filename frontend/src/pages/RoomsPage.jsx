@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DateInput, { fmtDate } from "../components/DateInput.jsx";
 import { navItemsFor } from "../navItems.js";
 import { api } from "../api.js";
 import Sidebar from "../components/Sidebar.jsx";
@@ -115,8 +116,8 @@ export default function RoomsPage({ user, isStaffLayout, onLogout, onBack }) {
       {data && (
         <div className="card" style={{ marginTop: 16, overflowX: "auto" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-            <h3 style={{ margin: 0 }}>{date && date !== data.nowDate ? `Log For ${date}` : "Today's Log"}</h3>
-            <label className="muted" style={{ fontSize: 12 }}>Day <input type="date" value={date || data.date} max={data.nowDate} onChange={(e) => setDate(e.target.value)} /></label>
+            <h3 style={{ margin: 0 }}>{date && date !== data.nowDate ? `Log For ${fmtDate(date)}` : "Today's Log"}</h3>
+            <label className="muted" style={{ fontSize: 12 }}>Day <DateInput  value={date || data.date} max={data.nowDate} onChange={(e) => setDate(e.target.value)} /></label>
           </div>
           {data.sessions.length === 0 ? <p className="muted">No entries yet.</p> : (<>
           {data.sessions.length > 0 && (
