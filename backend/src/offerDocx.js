@@ -58,7 +58,7 @@ export function buildDocx(markup, { name = "" } = {}) {
   const a = doc.indexOf("<w:body>") + "<w:body>".length, b = doc.lastIndexOf("</w:body>");
   const footerRef = '<w:footerReference w:type="default" r:id="rIdFtr1"/>';
   // A4 page, the original letterhead header kept, footer added
-  const sect = `<w:sectPr><w:headerReference w:type="default" r:id="rId7"/><w:headerReference w:type="first" r:id="rId7"/><w:headerReference w:type="even" r:id="rId7"/>${footerRef}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1304" w:bottom="1247" w:left="1304" w:header="567" w:footer="500" w:gutter="0"/><w:cols w:space="720"/><w:docGrid w:linePitch="360"/></w:sectPr>`;
+  const sect = `<w:sectPr><w:headerReference w:type="default" r:id="rId7"/>${footerRef}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1304" w:bottom="1247" w:left="1304" w:header="567" w:footer="500" w:gutter="0"/><w:cols w:space="720"/><w:docGrid w:linePitch="360"/></w:sectPr>`;
   doc = doc.slice(0, a) + docxBody(markup) + sect + doc.slice(b);
   zip.file("word/document.xml", doc);
   const small = (t) => `<w:r><w:rPr>${FONT}<w:color w:val="555555"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
