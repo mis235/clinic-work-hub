@@ -13,7 +13,9 @@ const rupee = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 const todayIST = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
 
 // Admin / manager: add a fine (late, dress code, misbehaviour...) and see this month's list. Fines come off the payslip automatically.
-export default function FinesPanel({ month, isAdmin, preset, onChanged }) {
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const monthName = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+export default function FinesPanel({ month, isAdmin, preset, onChanged, onMonth }) {
   const [summary, setSummary] = useState(null);
   const [list, setList] = useState([]);
   const [form, setForm] = useState({ userId: "", category: "late", amount: 100, date: todayIST(), note: "" });
@@ -23,6 +25,9 @@ export default function FinesPanel({ month, isAdmin, preset, onChanged }) {
     api.fines(month).then((d) => setList(d.rows)).catch(() => setList([]));
   };
   useEffect(load, [month]);
+  // the fine date follows the month on screen (a past month starts on its 1st), so a fine lands in the month you are looking at
+  useEffect(() => { setForm((f) => (f.date.slice(0, 7) === month ? f : { ...f, date: month === todayIST().slice(0, 7) ? todayIST() : month + "-01" })); }, [month]);
+  const step = (n) => { const d = new Date(month + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); const m = d.toISOString().slice(0, 7); if (m <= todayIST().slice(0, 7)) onMonth?.(m); };
   useEffect(() => { if (preset) setForm((f) => ({ ...f, ...preset })); }, [preset]);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -31,7 +36,7 @@ export default function FinesPanel({ month, isAdmin, preset, onChanged }) {
     e.preventDefault();
     try {
       if (editId) { await api.editFine(editId, { category: form.category, amount: Number(form.amount), date: form.date, note: form.note }); setEditId(null); setMsg("Fine updated. The payslip is updated too."); setForm((f) => ({ ...f, userId: "", note: "" })); }
-      else { await api.addFine({ ...form, amount: Number(form.amount) }); setMsg("Fine added. It is in this month's payslip."); setForm((f) => ({ ...f, note: "" })); }
+      else { await api.addFine({ ...form, amount: Number(form.amount) }); setMsg(`Fine added. It is in the ${monthName(form.date.slice(0, 7))} payslip.`); if (form.date.slice(0, 7) !== month) onMonth?.(form.date.slice(0, 7)); setForm((f) => ({ ...f, note: "" })); }
       load(); onChanged?.();
     } catch (err) { setMsg(err.message); }
     setTimeout(() => setMsg(""), 4000);
@@ -45,7 +50,15 @@ export default function FinesPanel({ month, isAdmin, preset, onChanged }) {
   return (
     <>
       <form className="card" onSubmit={save} style={{ display: "grid", gap: 10, marginBottom: 16 }}>
-        <div className="title">{editId ? "Edit fine" : "Add a Fine"}</div>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <div className="title">{editId ? "Edit fine" : "Add a Fine"}</div>
+          <div className="row" style={{ gap: 6 }}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => step(-1)}>‹</button>
+            <b>{monthName(month)}</b>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => step(1)} disabled={month >= todayIST().slice(0, 7)}>›</button>
+          </div>
+        </div>
+        <div className="meta">The fine goes into the payslip of the month of its date ({monthName(form.date.slice(0, 7))}). Change the month above, or the date, to add it to another month.</div>
         <select className="field" required disabled={!!editId} value={form.userId} onChange={(e) => set("userId", e.target.value)}>
           <option value="">Choose staff member…</option>
           {(summary?.rows || []).map((r) => <option key={r.id} value={r.id}>{r.name}{r.department ? ` — ${r.department}` : ""}</option>)}
@@ -67,10 +80,10 @@ export default function FinesPanel({ month, isAdmin, preset, onChanged }) {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-          <div className="title">Fines in {month}</div>
+          <div className="title">Fines in {monthName(month)}</div>
           <span className="badge overdue">Total {rupee(summary?.total)}</span>
         </div>
-        {list.length === 0 && <div className="empty">No fines this month.</div>}
+        {list.length === 0 && <div className="empty">No fines in this month.</div>}
         {list.map((f) => (
           <div key={f.id} className="task-row">
             <div>

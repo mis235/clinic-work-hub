@@ -136,7 +136,7 @@ export default function AttendancePage({ user, onLogout, onBack }) {
       {tab === "face" && <FacePanel date={date} people={board?.rows || []} isAdmin={user.role === "admin"} flash={flash} />}
       {tab === "sheet" && SETUP && <SheetPanel flash={flash} onChanged={load} />}
       {tab === "notes" && <MessagesPanel flash={flash} />}
-      {tab === "fines" && <FinesPanel month={month} isAdmin={user.role === "admin"} preset={preset} onChanged={load} />}
+      {tab === "fines" && <FinesPanel month={month} onMonth={pickMonth} isAdmin={user.role === "admin"} preset={preset} onChanged={load} />}
       {toast && <div className="toast">{toast}</div>}
     </PageShell>
   );
