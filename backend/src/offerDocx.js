@@ -53,7 +53,7 @@ export function docxBody(markup) {
 export function buildDocx(markup, { name = "" } = {}) {
   const zip = new PizZip(fs.readFileSync(TEMPLATE));
   let doc = zip.file("word/document.xml").asText();
-  const withInitials = /^\s*\[\[initials\]\]\s*$/m.test(String(markup || ""));
+  const withInitials = false; // initials boxes were removed from every page
   const a = doc.indexOf("<w:body>") + "<w:body>".length, b = doc.lastIndexOf("</w:body>");
   const footerRef = '<w:footerReference w:type="default" r:id="rIdFtr1"/>';
   // A4 page, the original letterhead header kept, footer added
@@ -64,7 +64,7 @@ export function buildDocx(markup, { name = "" } = {}) {
   const fld = (c) => `<w:r><w:rPr>${FONT}<w:color w:val="555555"/><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr>${FONT}<w:sz w:val="18"/></w:rPr><w:instrText xml:space="preserve"> ${c} </w:instrText></w:r><w:r><w:rPr>${FONT}<w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr>${FONT}<w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr>${FONT}<w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>`;
   const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
     + `<w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="BBBBBB"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="9298"/></w:tabs><w:spacing w:before="0" w:after="0"/></w:pPr>`
-    + `${small(withInitials ? "Initials:   Employer ________     Employee ________" : name ? `Offer letter - ${name}` : "")}<w:r><w:tab/></w:r>${small("Page ")}${fld("PAGE")}${small(" of ")}${fld("NUMPAGES")}</w:p></w:ftr>`;
+    + `${small(withInitials ? "Initials:   Employer ________     Employee ________" : "")}<w:r><w:tab/></w:r>${small("Page ")}${fld("PAGE")}${small(" of ")}${fld("NUMPAGES")}</w:p></w:ftr>`;
   zip.file("word/footer1.xml", footer);
   let rels = zip.file("word/_rels/document.xml.rels").asText();
   rels = rels.replace("</Relationships>", '<Relationship Id="rIdFtr1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>');

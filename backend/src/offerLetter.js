@@ -10,7 +10,7 @@
 //   ---                 start a new page
 //   [[line]]            a signature line (put your name under it)
 //   [[dateline]]        a Date: __ / __ / ____ line
-//   [[initials]]        (anywhere) adds Employer / Employee initials boxes and page numbers to every page
+//   [[initials]]        (no longer used: initials were removed from every page)
 //   [[gap]]             a blank space
 //   **text**            bold
 //   [[if retention]] ... [[/if]]   keep these lines only when that value is filled in
@@ -21,8 +21,7 @@ export const PLACEHOLDERS = [
   ["retention", "Retention bonus"], ["payout_day", "Salary day"], ["probation", "Probation (months)"], ["hours", "Working hours"], ["duties", "Duties list"],
 ];
 
-export const DEFAULT_TEMPLATE = `[[initials]]
-Dr. Nishita's Clinic for Skin, Hair & Aesthetics
+export const DEFAULT_TEMPLATE = `Dr. Nishita's Clinic for Skin, Hair & Aesthetics
 Sowbhagya Abode, Road No. 7,
 Beside Iran Embassy,
 Banjara Hills, Hyderabad - 500034
@@ -221,7 +220,7 @@ h2{font-size:12pt;margin:16px 0 6px;break-after:avoid}
 p,li{orphans:3;widows:3}
 .ini{position:fixed;bottom:0;left:0;right:0;font-size:9pt;color:#555;text-align:left;border-top:1px solid #bbb;padding-top:3px}
 @media screen{.ini{position:static;margin-top:14px}body{padding:18px;max-width:820px;margin:0 auto;box-shadow:0 0 0 1px #eee}}
-</style></head><body>${/\[\[initials\]\]/.test(lines.join("\n")) ? '<div class="ini">Initials: Employer ________ &nbsp; Employee ________</div>' : ""}<table class="pg"><thead><tr><td><img class="lh" src="__LH__" alt="Dr. Nishita's Clinic"></td></tr></thead><tbody><tr><td><div class="wrap">${html}</div></td></tr></tbody></table></body></html>`;
+</style></head><body><table class="pg"><thead><tr><td><img class="lh" src="__LH__" alt="Dr. Nishita's Clinic"></td></tr></thead><tbody><tr><td><div class="wrap">${html}</div></td></tr></tbody></table></body></html>`;
   return { text, html: doc };
 }
 
