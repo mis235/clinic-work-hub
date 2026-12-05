@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import PageShell from "../components/PageShell.jsx";
+import Markdown from "../components/Markdown.jsx";
 import Lumi, { LumiOrbit } from "../components/Lumi.jsx";
 
 const IDEAS = [
@@ -64,7 +65,7 @@ export default function ClinicAIPage({ user, isStaffLayout, onLogout, onBack }) 
         <div className="card" style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 300px)", minHeight: 420 }}>
           <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
             {messages.map((m, i) => (
-              <div key={i} style={{ alignSelf: m.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", whiteSpace: "pre-wrap", padding: "10px 14px", borderRadius: 14, background: m.role === "user" ? "var(--primary)" : "var(--primary-soft)", color: m.role === "user" ? "#fff" : "inherit" }}>{m.content}</div>))}
+              <div key={i} style={{ alignSelf: m.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: "10px 14px", borderRadius: 14, background: m.role === "user" ? "var(--primary)" : "var(--primary-soft)", color: m.role === "user" ? "#fff" : "inherit" }}>{m.role === "user" ? m.content : <Markdown text={m.content} />}</div>))}
             {busy && <div className="lumi-row"><Lumi mood="think" size={44} /><div className="lumi-bubble">Lumi is thinking… (data questions can take up to a minute)</div></div>}
             <div ref={bottom} />
           </div>
