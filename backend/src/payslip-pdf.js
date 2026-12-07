@@ -66,8 +66,8 @@ export function slipInfo({ employee, payslip }) {
 /** Figures shown on the slip. "Loss of pay" is shown on its own line; it is kept inside other_deductions in the database. */
 export function slipFigures(company, payslip) {
   const earn = earningRows(company, payslip).map(([k, label]) => [label, Number(payslip[k] || 0)]);
-  const lop = Number(payslip.lop_amount || 0);
-  const ded = [["PF", Number(payslip.pf || 0)], ["TDS", Number(payslip.tds || 0)], ["Other deductions", Number(payslip.other_deductions || 0) - lop], ["Loss of pay", lop], ["Retention", Number(payslip.retention || 0)]];
+  const lop = Number(payslip.lop_amount || 0), fin = Number(payslip.fines_amount || 0);
+  const ded = [["PF", Number(payslip.pf || 0)], ["TDS", Number(payslip.tds || 0)], ["Other deductions", Math.max(0, Number(payslip.other_deductions || 0) - lop - fin)], ["Fines", fin], ["Loss of pay", lop], ["Retention", Number(payslip.retention || 0)]];
   const totalEarn = earn.reduce((s, [, v]) => s + v, 0), totalDed = ded.reduce((s, [, v]) => s + v, 0);
   return { earn, ded, totalEarn, totalDed, net: totalEarn - totalDed };
 }

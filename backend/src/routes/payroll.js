@@ -90,6 +90,7 @@ async function generateOneSlip({ profile: baseProfile, period, payDate, adminUse
     profile.pf, profile.tds, profile.other_deductions, profile.retention, netPayable, profile.incentive || 0, profile.arrears || 0);
 
   stampPayslip(id, profile);
+  db.prepare("UPDATE payslips SET fines_amount = ? WHERE id = ?").run(profile.fines || 0, id);
   if (before?.published_at) db.prepare("UPDATE payslips SET published_at = ?, emailed_at = ? WHERE id = ?").run(before.published_at, before.emailed_at, id);
   const payslip = db.prepare("SELECT * FROM payslips WHERE id = ?").get(id);
   const pdfPath = generatePayslipPdf({
@@ -176,9 +177,9 @@ router.put("/:id", requireAuth, requirePermission("payroll:manage"), (req, res) 
   const b = req.body || {}, next = { ...slip };
   for (const k of NUM) if (b[k] !== undefined) { const v = Number(b[k] === "" ? 0 : b[k]); if (!Number.isFinite(v) || v < 0) return res.status(400).json({ error: `${k.replace(/_/g, " ")} must be a number` }); next[k] = v; }
   if (b.lop_amount !== undefined || b.other_deductions !== undefined) {
-    const lop = Number(b.lop_amount ?? slip.lop_amount ?? 0), oth = Number(b.other_deductions ?? Math.max(0, (slip.other_deductions || 0) - (slip.lop_amount || 0)));
+    const fin = Number(slip.fines_amount || 0), lop = Number(b.lop_amount ?? slip.lop_amount ?? 0), oth = Number(b.other_deductions ?? Math.max(0, (slip.other_deductions || 0) - (slip.lop_amount || 0) - fin));
     if (![lop, oth].every((v) => Number.isFinite(v) && v >= 0)) return res.status(400).json({ error: "Deductions must be numbers" });
-    next.lop_amount = lop; next.other_deductions = oth + lop;
+    next.lop_amount = lop; next.other_deductions = oth + lop + fin;
   }
   let info = {}; try { info = JSON.parse(slip.info_json || "{}"); } catch { /* ignore */ }
   for (const k of ["name", "employeeCode", "position", "pan", "joinedAt", "phone", "payDate", "payPeriod", "title"]) if (typeof b.info?.[k] === "string") info[k] = b.info[k].trim().slice(0, 120);

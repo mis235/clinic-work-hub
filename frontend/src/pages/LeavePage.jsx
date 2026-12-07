@@ -190,23 +190,51 @@ function Requests({ cfg, status }) {
   );
 }
 
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 function Late() {
   const [month, setMonth] = useState(todayIST().slice(0, 7));
-  const [d, setD] = useState(null);
-  useEffect(() => { api.lateReport(month).then(setD).catch(() => {}); }, [month]);
+  const [d, setD] = useState(null), [open, setOpen] = useState(null);
+  useEffect(() => { setD(null); api.lateReport(month).then(setD).catch(() => setD({ rows: [] })); }, [month]);
+  const step = (n) => { const x = new Date(month + "-01T00:00:00Z"); x.setUTCMonth(x.getUTCMonth() + n); const m = x.toISOString().slice(0, 7); if (m <= todayIST().slice(0, 7)) setMonth(m); };
+  const rows = d?.rows || [];
+  const totalLate = rows.reduce((a, r) => a + r.count, 0), totalFine = rows.reduce((a, r) => a + (r.fine || 0), 0);
+  const day = (x) => dmy(x.date).replace(/ \d{4}$/, "");
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-        <input className="field" type="month" style={{ width: 170 }} value={month} onChange={(e) => setMonth(e.target.value)} />
-      </div>
-      {d?.rows.length === 0 && <div className="empty">No late arrivals this month.</div>}
-      {d?.rows.map((r) => (
-        <div key={r.id} className="card">
-          <div className="card-head"><div className="name">{r.name}</div><span className={`badge ${r.fine ? "overdue" : "in_progress"}`}>{r.count} late{r.fine ? ` · fine ₹${r.fine}` : ""}</span></div>
-          <div className="meta">{r.dates.map((x) => dmy(x.date).replace(/ \d{4}$/, "") + (x.inTime ? ` (${x.inTime})` : "")).join(", ")}</div>
-          {r.nextFineIn && <div className="meta">{r.nextFineIn} more late arrival{r.nextFineIn === 1 ? "" : "s"} → next fine</div>}
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn btn-outline btn-sm" onClick={() => step(-1)}>‹</button>
+          <div className="title" style={{ minWidth: 150, textAlign: "center" }}>{MONTH_NAMES[Number(month.slice(5, 7)) - 1]} {month.slice(0, 4)}</div>
+          <button className="btn btn-outline btn-sm" disabled={month >= todayIST().slice(0, 7)} onClick={() => step(1)}>›</button>
         </div>
-      ))}
+        <div className="meta">Late fines are added to each person's payslip of this month. Other fines: Attendance → Fines.</div>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, marginBottom: 12 }}>
+        {[["People late", rows.length], ["Late arrivals", totalLate], ["Late fines", "₹" + totalFine.toLocaleString("en-IN")]].map(([l, v]) => <div key={l} className="card" style={{ margin: 0 }}><div className="meta">{l}</div><div className="title" style={{ fontSize: 22 }}>{v}</div></div>)}
+      </div>
+      {!d && <div className="empty">Loading…</div>}
+      {d && rows.length === 0 && <div className="empty">No late arrivals in this month.</div>}
+      {rows.length > 0 && (
+        <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+          <table className="reg-table" style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+            <thead><tr><th style={{ padding: "10px 12px" }}>Staff</th><th>Late</th><th>Fine</th><th>Next fine</th><th></th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <>
+                  <tr key={r.id} style={{ borderTop: "1px solid rgba(0,0,0,.08)" }}>
+                    <td style={{ padding: "10px 12px" }}><b>{r.name}</b></td>
+                    <td>{r.count} time{r.count === 1 ? "" : "s"}</td>
+                    <td>{r.fine ? <span className="badge overdue">₹{r.fine}</span> : <span className="meta">No fine</span>}</td>
+                    <td className="meta">{r.nextFineIn ? `after ${r.nextFineIn} more` : ""}</td>
+                    <td style={{ textAlign: "right", paddingRight: 12 }}><button className="btn btn-ghost btn-sm" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? "Hide dates" : "Show dates"}</button></td>
+                  </tr>
+                  {open === r.id && <tr key={r.id + "d"}><td colSpan={5} style={{ padding: "0 12px 12px" }}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{r.dates.map((x) => <span key={x.date} className="badge in_progress">{day(x)}{x.inTime ? ` · ${x.inTime}` : ""}</span>)}</div></td></tr>}
+                </>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
 }

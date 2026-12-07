@@ -5,6 +5,8 @@ import { navItemsFor } from "../navItems.js";
 import Sidebar from "../components/Sidebar.jsx";
 import MobileTopBar from "../components/MobileTopBar.jsx";
 import TemplateStudio from "../components/TemplateStudio.jsx";
+import DateInput, { fmtDate } from "../components/DateInput.jsx";
+import { catLabel } from "../components/FinesPanel.jsx";
 
 export default function PayrollPage({ user, onLogout, onBack }) {
   const [profiles, setProfiles] = useState(null);
@@ -144,7 +146,7 @@ export default function PayrollPage({ user, onLogout, onBack }) {
 
         <TemplateStudio kind="payslip" companies={companies} roster={roster} flash={flash} />
 
-        {slipEdit && <SlipEditor slip={slipEdit} onClose={() => setSlipEdit(null)} onSaved={() => { setSlipEdit(null); loadSlips(); flash("Payslip saved and PDF rebuilt. Check it with View PDF, then press Send to staff."); }} />}
+        {slipEdit && <SlipEditor key={`${slipEdit.id}`} slip={slipEdit} onReload={async () => { const all = await api.listPayslips(); setSlips(all); const n = all.find((x) => x.user_id === slipEdit.user_id && x.pay_period === slipEdit.pay_period); if (n) setSlipEdit(n); }} onClose={() => setSlipEdit(null)} onSaved={() => { setSlipEdit(null); loadSlips(); flash("Payslip saved and PDF rebuilt. Check it with View PDF, then press Send to staff."); }} />}
 
         {toast && <div className="toast">{toast}</div>}
         {(showForm || editing) && (
@@ -208,14 +210,57 @@ function ProfileForm({ roster, companies, initial, onClose, onSave }) {
   );
 }
 
-function SlipEditor({ slip, onClose, onSaved }) {
+const RUPEE = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
+// All the fines of this person in this payslip's month. Change, add or remove here; the payslip is rebuilt from them.
+function SlipFines({ slip, onReload }) {
+  const month = slip.pay_period;
+  const [rows, setRows] = useState(null), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+  const first = month + "-01", last = (() => { const d = new Date(month + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1, 0); return d.toISOString().slice(0, 10); })();
+  const blank = { category: "late", amount: 100, date: first, note: "" };
+  const [nf, setNf] = useState(blank), [edit, setEdit] = useState({});
+  const load = () => api.fines(month, slip.user_id).then((d) => setRows(d.rows)).catch(() => setRows([]));
+  useEffect(() => { load(); }, [month, slip.user_id]);
+  async function run(fn, ok) {
+    setBusy(true); setMsg("");
+    try { await fn(); await onReload(); await load(); setMsg(ok); } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  }
+  const total = (rows || []).reduce((a, r) => a + Number(r.amount || 0), 0);
+  return (
+    <div className="card" style={{ marginTop: 12, background: "rgba(255,255,255,.6)" }}>
+      <div className="row" style={{ justifyContent: "space-between" }}><div className="title">Fines in this month</div><span className="badge overdue">Total {RUPEE(total)}</span></div>
+      <div className="meta">These come off the payslip automatically. Change an amount, remove a fine or add one here. The payslip is rebuilt each time, so do this before the other edits below.</div>
+      {rows && rows.length === 0 && <div className="empty">No fines for {slip.user_name} in this month.</div>}
+      {(rows || []).map((r) => (
+        <div key={r.id} className="task-row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 180 }}><div className="title">{fmtDate(r.fine_date)} · {catLabel(r.category)}</div><div className="meta">{r.note || ""}</div></div>
+          <input className="field" type="number" min="1" style={{ width: 100 }} value={edit[r.id] ?? r.amount} onChange={(e) => setEdit((x) => ({ ...x, [r.id]: e.target.value }))} />
+          <button className="btn btn-outline btn-sm" disabled={busy || edit[r.id] === undefined || Number(edit[r.id]) === Number(r.amount)} onClick={() => run(() => api.editFine(r.id, { amount: Number(edit[r.id]) }).then(() => setEdit((x) => { const n = { ...x }; delete n[r.id]; return n; })), "Amount changed.")}>Change</button>
+          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => confirm("Remove this fine?") && run(() => api.deleteFine(r.id), "Fine removed.")}>Remove</button>
+        </div>
+      ))}
+      <div style={{ display: "grid", gridTemplateColumns: "1.2fr 90px 130px 1.4fr auto", gap: 8, marginTop: 10, alignItems: "center" }}>
+        <select className="field" value={nf.category} onChange={(e) => setNf({ ...nf, category: e.target.value, amount: ({ late: 100, dress_code: 200, misbehaviour: 500, absent: 500 })[e.target.value] ?? nf.amount })}>
+          {["late", "dress_code", "misbehaviour", "absent", "other"].map((k) => <option key={k} value={k}>{catLabel(k)}</option>)}
+        </select>
+        <input className="field" type="number" min="1" value={nf.amount} onChange={(e) => setNf({ ...nf, amount: e.target.value })} />
+        <DateInput className="field" value={nf.date} min={first} max={last} onChange={(e) => setNf({ ...nf, date: e.target.value })} />
+        <input className="field" placeholder="Note (optional)" value={nf.note} onChange={(e) => setNf({ ...nf, note: e.target.value })} />
+        <button className="btn btn-primary btn-sm" disabled={busy || !nf.date || !Number(nf.amount)} onClick={() => run(() => api.addFine({ userId: slip.user_id, category: nf.category, amount: Number(nf.amount), date: nf.date, note: nf.note }).then(() => setNf(blank)), "Fine added.")}>Add fine</button>
+      </div>
+      {msg && <div className="meta" style={{ marginTop: 6 }}>{msg}</div>}
+    </div>
+  );
+}
+
+function SlipEditor({ slip, onClose, onSaved, onReload }) {
   const pharm = /shanta|pharmacy/i.test(slip.company_name || "");
   let info = {}; try { info = JSON.parse(slip.info_json || "{}"); } catch { /* ignore */ }
   const lop = Number(slip.lop_amount || 0);
   const [f, setF] = useState({
     basic_salary: slip.basic_salary || 0, leave_bonus: slip.leave_bonus || 0, overtime: slip.overtime || 0,
     ...(pharm ? { other_allowances: slip.other_allowances || 0 } : { incentive: slip.incentive || 0, arrears: slip.arrears || 0 }),
-    pf: slip.pf || 0, tds: slip.tds || 0, other_deductions: Math.max(0, (slip.other_deductions || 0) - lop), lop_amount: lop, retention: slip.retention || 0,
+    pf: slip.pf || 0, tds: slip.tds || 0, other_deductions: Math.max(0, (slip.other_deductions || 0) - lop - Number(slip.fines_amount || 0)), lop_amount: lop, retention: slip.retention || 0,
   });
   const [d, setD] = useState({ position: info.position || "", pan: info.pan || "", employeeCode: info.employeeCode || "", payDate: info.payDate || "" });
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
@@ -234,11 +279,13 @@ function SlipEditor({ slip, onClose, onSaved }) {
         <div className="form-grid">
           {[["position", "Position"], ["pan", "PAN"], ["employeeCode", "Employee ID"], ["payDate", "Pay Date (DD.MM.YYYY)"]].map(([k, l]) => <div key={k}><label className="field-label">{l}</label><input className="field" value={d[k]} placeholder="leave blank to keep" onChange={(e) => setD((x) => ({ ...x, [k]: e.target.value }))} /></div>)}
         </div>
+        <SlipFines slip={slip} onReload={onReload} />
         <label className="field-label" style={{ marginTop: 10 }}>Earnings</label>
         <div className="form-grid">{earn.map(box)}</div>
         <label className="field-label" style={{ marginTop: 10 }}>Deductions</label>
         <div className="form-grid">{["pf", "tds", "other_deductions", "lop_amount", "retention"].map(box)}</div>
-        <p><b>Net Payable: ₹{net.toLocaleString("en-IN")}</b></p>
+        <p className="meta">Fines taken in this payslip: <b>{RUPEE(slip.fines_amount)}</b> (shown on their own line in the PDF)</p>
+        <p><b>Net Payable: ₹{(net - Number(slip.fines_amount || 0)).toLocaleString("en-IN")}</b></p>
         {err && <div className="error">{err}</div>}
         <div className="modal-actions"><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy} onClick={save}>Save and rebuild PDF</button></div>
       </div>
