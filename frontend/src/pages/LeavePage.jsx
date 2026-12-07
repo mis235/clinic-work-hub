@@ -214,27 +214,18 @@ function Late() {
       </div>
       {!d && <div className="empty">Loading…</div>}
       {d && rows.length === 0 && <div className="empty">No late arrivals in this month.</div>}
-      {rows.length > 0 && (
-        <div className="card" style={{ padding: 0, overflowX: "auto" }}>
-          <table className="reg-table" style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-            <thead><tr><th style={{ padding: "10px 12px" }}>Staff</th><th>Late</th><th>Fine</th><th>Next fine</th><th></th></tr></thead>
-            <tbody>
-              {rows.map((r) => (
-                <>
-                  <tr key={r.id} style={{ borderTop: "1px solid rgba(0,0,0,.08)" }}>
-                    <td style={{ padding: "10px 12px" }}><b>{r.name}</b></td>
-                    <td>{r.count} time{r.count === 1 ? "" : "s"}</td>
-                    <td>{r.fine ? <span className="badge overdue">₹{r.fine}</span> : <span className="meta">No fine</span>}</td>
-                    <td className="meta">{r.nextFineIn ? `after ${r.nextFineIn} more` : ""}</td>
-                    <td style={{ textAlign: "right", paddingRight: 12 }}><button className="btn btn-ghost btn-sm" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? "Hide dates" : "Show dates"}</button></td>
-                  </tr>
-                  {open === r.id && <tr key={r.id + "d"}><td colSpan={5} style={{ padding: "0 12px 12px" }}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{r.dates.map((x) => <span key={x.date} className="badge in_progress">{day(x)}{x.inTime ? ` · ${x.inTime}` : ""}</span>)}</div></td></tr>}
-                </>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <div className="bd-grid">
+        {rows.map((r) => (
+          <div key={r.id} className="bd-card" style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
+            <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
+              <div className="bd-name">{r.name}</div>
+              {r.fine ? <span className="badge overdue">Fine ₹{r.fine}</span> : <span className="badge in_progress">No fine</span>}
+            </div>
+            <div className="meta"><b style={{ fontSize: 18, color: "inherit" }}>{r.count}</b> late arrival{r.count === 1 ? "" : "s"}{r.nextFineIn ? ` · fine after ${r.nextFineIn} more` : ""}</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{r.dates.map((x) => <span key={x.date} className="badge in_progress">{day(x)}{x.inTime ? ` · ${x.inTime}` : ""}</span>)}</div>
+          </div>
+        ))}
+      </div>
     </>
   );
 }
@@ -255,21 +246,20 @@ function Birthdays() {
       </div>
       {today.length > 0 && <div className="note" style={{ marginBottom: 12 }}><span className="icon-h"><Icon name="cake" size={16} /> Today: <b>{today.map((b) => b.name).join(", ")}</b></span></div>}
       {groups.map((g) => (
-        <div key={g.m} className="card" style={{ padding: 0, overflowX: "auto" }}>
-          <div className="title" style={{ padding: "12px 14px 6px" }}>{g.m}</div>
-          <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-            <thead><tr className="meta"><th style={{ padding: "6px 14px", width: 90 }}>Date</th><th>Staff</th><th>Department</th><th style={{ textAlign: "right", paddingRight: 14 }}>When</th></tr></thead>
-            <tbody>
-              {g.r.map((b) => (
-                <tr key={b.id} style={{ borderTop: "1px solid rgba(0,0,0,.08)", background: b.inDays === 0 ? "rgba(190,24,93,.08)" : undefined }}>
-                  <td style={{ padding: "10px 14px" }}><b>{dmy(b.next).slice(0, 5)}</b></td>
-                  <td><b>{b.name}</b></td>
-                  <td className="meta">{b.department || b.designation || ""}</td>
-                  <td style={{ textAlign: "right", paddingRight: 14 }}><span className={`badge ${b.inDays <= 7 ? "overdue" : "in_progress"}`}>{when(b)}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div key={g.m} style={{ marginBottom: 18 }}>
+          <div className="title" style={{ margin: "4px 2px 10px" }}>{g.m}</div>
+          <div className="bd-grid">
+            {g.r.map((b) => (
+              <div key={b.id} className={`bd-card ${b.inDays === 0 ? "today" : ""}`}>
+                <div className="bd-date"><b>{dmy(b.next).slice(0, 2)}</b><span>{MONTH_NAMES[Number(b.next.slice(5, 7)) - 1].slice(0, 3)}</span></div>
+                <div className="bd-info">
+                  <div className="bd-name">{b.name}</div>
+                  <div className="meta">{b.department || b.designation || ""}</div>
+                  <span className={`badge ${b.inDays <= 7 ? "overdue" : "in_progress"}`}>{when(b)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ))}
     </>
