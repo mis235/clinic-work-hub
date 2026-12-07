@@ -198,7 +198,7 @@ function Late() {
   const step = (n) => { const x = new Date(month + "-01T00:00:00Z"); x.setUTCMonth(x.getUTCMonth() + n); const m = x.toISOString().slice(0, 7); if (m <= todayIST().slice(0, 7)) setMonth(m); };
   const rows = d?.rows || [];
   const totalLate = rows.reduce((a, r) => a + r.count, 0), totalFine = rows.reduce((a, r) => a + (r.fine || 0), 0);
-  const day = (x) => dmy(x.date).replace(/ \d{4}$/, "");
+  const day = (x) => dmy(x.date).slice(0, 5);
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
@@ -242,15 +242,38 @@ function Late() {
 function Birthdays() {
   const [rows, setRows] = useState(null);
   useEffect(() => { api.birthdays(366).then(setRows).catch(() => setRows([])); }, []);
-  const mon = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
   if (!rows) return <div className="empty">Loading…</div>;
   if (!rows.length) return <div className="empty">No dates of birth saved yet.</div>;
-  const groups = []; for (const r of rows) { const m = r.inDays === 0 ? "Today" : mon(r.next); (groups.at(-1)?.m === m ? groups.at(-1).r : (groups.push({ m, r: [] }), groups.at(-1).r)).push(r); }
-  return groups.map((g) => (
-    <div key={g.m} className="card"><div className="title" style={{ marginBottom: 6 }}>{g.m === "Today" ? <span className="icon-h"><Icon name="cake" size={16} /> Today</span> : g.m}</div>
-      {g.r.map((b) => <div key={b.id} className="task-row"><div><div className="title">{b.name}</div><div className="meta">{b.department || b.designation || ""}</div></div><div className="meta">{dmy(b.next).replace(/ \d{4}$/, "")}{b.inDays > 0 ? ` · in ${b.inDays} day${b.inDays === 1 ? "" : "s"}` : ""}</div></div>)}
-    </div>
-  ));
+  const mon = (d) => `${MONTH_NAMES[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+  const today = rows.filter((r) => r.inDays === 0), week = rows.filter((r) => r.inDays > 0 && r.inDays <= 7), month = rows.filter((r) => r.inDays <= 30);
+  const groups = []; for (const r of rows) { const m = mon(r.next); (groups.at(-1)?.m === m ? groups.at(-1).r : (groups.push({ m, r: [] }), groups.at(-1).r)).push(r); }
+  const when = (r) => (r.inDays === 0 ? "Today" : r.inDays === 1 ? "Tomorrow" : `in ${r.inDays} days`);
+  return (
+    <>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, marginBottom: 12 }}>
+        {[["Today", today.length], ["Next 7 days", week.length], ["Next 30 days", month.length]].map(([l, v]) => <div key={l} className="card" style={{ margin: 0 }}><div className="meta">{l}</div><div className="title" style={{ fontSize: 22 }}>{v}</div></div>)}
+      </div>
+      {today.length > 0 && <div className="note" style={{ marginBottom: 12 }}><span className="icon-h"><Icon name="cake" size={16} /> Today: <b>{today.map((b) => b.name).join(", ")}</b></span></div>}
+      {groups.map((g) => (
+        <div key={g.m} className="card" style={{ padding: 0, overflowX: "auto" }}>
+          <div className="title" style={{ padding: "12px 14px 6px" }}>{g.m}</div>
+          <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+            <thead><tr className="meta"><th style={{ padding: "6px 14px", width: 90 }}>Date</th><th>Staff</th><th>Department</th><th style={{ textAlign: "right", paddingRight: 14 }}>When</th></tr></thead>
+            <tbody>
+              {g.r.map((b) => (
+                <tr key={b.id} style={{ borderTop: "1px solid rgba(0,0,0,.08)", background: b.inDays === 0 ? "rgba(190,24,93,.08)" : undefined }}>
+                  <td style={{ padding: "10px 14px" }}><b>{dmy(b.next).slice(0, 5)}</b></td>
+                  <td><b>{b.name}</b></td>
+                  <td className="meta">{b.department || b.designation || ""}</td>
+                  <td style={{ textAlign: "right", paddingRight: 14 }}><span className={`badge ${b.inDays <= 7 ? "overdue" : "in_progress"}`}>{when(b)}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </>
+  );
 }
 
 function Rules({ cfg, onSaved }) {
