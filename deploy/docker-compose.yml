@@ -10,7 +10,7 @@ services:
       - ../../data:/data
     labels:
       - traefik.enable=true
-      - traefik.http.routers.clinic-hub.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.clinic-hub.rule=Host(`${DOMAIN}`) || Host(`${OLD_DOMAIN:-old.invalid}`)
       - traefik.http.routers.clinic-hub.entrypoints=websecure
       - traefik.http.routers.clinic-hub.tls.certresolver=letsencrypt
       - traefik.http.services.clinic-hub.loadbalancer.server.port=4000
