@@ -61,17 +61,17 @@ export default function PersonSummary({ person, month, today, onClose }) {
             </div>
             <div className="card" style={{ marginTop: 12, padding: 0, overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
-                <thead><tr className="meta"><th style={{ padding: "8px 10px" }}>Date</th><th>Status</th><th>Shift</th><th>In</th><th>Out</th><th>Worked</th><th>Remark</th></tr></thead>
+                <thead><tr className="meta"><th style={{ padding: "8px 10px" }}>Date</th><th>Status</th><th>In</th><th>Out</th><th>Worked</th><th>Remark</th></tr></thead>
                 <tbody>
                   {d.days.map((x) => (
                     <tr key={x.date} style={{ borderTop: "1px solid rgba(0,0,0,.07)", background: x.monday && x.lateMin ? "rgba(180,83,9,.07)" : undefined }}>
                       <td style={{ padding: "7px 10px", whiteSpace: "nowrap" }}>{fmtDate(x.date)} <span className="meta">{x.weekday}</span></td>
                       <td>{NAMES[x.status] || x.status}</td>
-                      <td className="meta">{x.shift}</td><td>{x.inTime || "–"}</td><td>{x.outTime || "–"}</td><td>{hm(x.workedMin)}</td>
+                      <td>{x.inTime || "–"}</td><td>{x.outTime || "–"}</td><td>{hm(x.workedMin)}</td>
                       <td>{[x.lateMin ? `Late ${x.lateMin} min${x.monday ? " (Monday)" : ""}` : "", x.completed ? "completed the full shift" : "", x.extraMin ? `Extra ${hm(x.extraMin)}` : "", x.note, x.reason ? `Reason: ${x.reason}` : ""].filter(Boolean).join(" · ")}</td>
                     </tr>
                   ))}
-                  {!d.days.length && <tr><td colSpan={7} className="empty">No attendance in this range.</td></tr>}
+                  {!d.days.length && <tr><td colSpan={6} className="empty">No attendance in this range.</td></tr>}
                 </tbody>
               </table>
             </div>
