@@ -128,8 +128,8 @@ export default function KioskPage() {
               setLastIn({ name: r.name, time: t12(r.time), out });
               if (!r.already) lastOk = { name: r.name, at: Date.now() };
               setState({ phase: "result", ok: true, out, undoId: r.undoId,
-                text: r.already ? r.name : out ? `Thank you, ${r.name}` : `${greet}, ${r.name}`,
-                sub: r.already ? `${out ? "Out Time" : "In Time"} already recorded at ${t12(r.time)}` : out ? `Your Out Time has been captured successfully · Out Time ${t12(r.time)}${r.workedMinutes ? ` · Worked ${hm(r.workedMinutes)}` : ""}${r.message ? ` · ${r.message}` : ""}` : `Your attendance has been captured successfully · In Time ${t12(r.time)}${r.late ? ` · ${r.late} min late. Please add the reason in the Work Hub app.` : ""}` });
+                text: r.already ? r.name : out ? "Out Time Captured" : "Attendance Captured",
+                sub: r.already ? `${out ? "Out Time" : "In Time"} already recorded at ${t12(r.time)}` : out ? `Thank you, ${r.name}. Your Out Time has been recorded successfully at ${t12(r.time)}.${r.workedMinutes ? ` Total time worked: ${hm(r.workedMinutes)}.` : ""}${r.message ? ` ${r.message}` : ""}` : `${greet}, ${r.name}. Your attendance has been captured successfully at ${t12(r.time)}.${r.late ? ` You are ${r.late} min late. Please add the reason in the Work Hub app.` : ""}` });
             } else if (r.needLocation) setState({ phase: "result", ok: false, text: "Location is needed", sub: "Allow Location for this website and try again." });
             else if (r.outside) setState({ phase: "result", ok: false, text: "You are outside the clinic", sub: "Attendance works only at the clinic." });
             else setState({ phase: "result", ok: false, text: r.ambiguous ? "Please try again" : "Face not recognised", sub: r.ambiguous ? "Stand alone in front of the camera and look straight at it." : "Face the light and look straight at the camera. Ask the admin if it keeps happening." });
