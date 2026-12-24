@@ -272,6 +272,27 @@ async function resolveMapPoint(text) {
   }
   throw new Error("No map point was found in that link. Use the coordinates method: in Google Maps right-click the place, click the numbers at the top (they are copied), and paste them in the box.");
 }
+// One-time set-up of the clinic's saved places from their map links (done on the server, once, when it starts; later you add or remove places in the app as you like).
+const SEED_PLACES = [
+  { name: "Dr. Nishita Ranka Clinic", link: "https://maps.app.goo.gl/so99AtjWguU4YWiR8" },
+  { name: "Jains Shanthkunj", link: "https://share.google/s70zWFHjWmnTSY1Qr" },
+];
+async function seedPlaces() {
+  const get = (k) => db.prepare("SELECT value FROM app_settings WHERE key = ?").get(k)?.value;
+  const set = db.prepare("INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+  const done = new Set(String(get("geo_seeded") || "").split("|").filter(Boolean));
+  for (const pl of SEED_PLACES) {
+    if (done.has(pl.name)) continue;
+    try {
+      const pt = await resolveMapPoint(pl.link);
+      const points = geoCfg().points;
+      if (!points.some((x) => x.name.toLowerCase() === pl.name.toLowerCase()) && points.length < 6) { points.push({ name: pl.name, lat: pt.lat, lng: pt.lng }); set.run("geo_points", JSON.stringify(points)); }
+      done.add(pl.name); set.run("geo_seeded", [...done].join("|"));
+      console.log("saved place:", pl.name, pt.lat, pt.lng);
+    } catch (e) { console.log("could not save place", pl.name, "-", e.message); }
+  }
+}
+setTimeout(() => seedPlaces().catch(() => {}), 15000);
 router.post("/geo/resolve", requireAuth, requirePermission("staff:manage"), async (req, res) => {
   try { const pt = await resolveMapPoint(req.body?.text); if (!(Math.abs(pt.lat) <= 90 && Math.abs(pt.lng) <= 180)) throw new Error("That is not a valid map point"); res.json(pt); }
   catch (e) { res.status(400).json({ error: e.message }); }
