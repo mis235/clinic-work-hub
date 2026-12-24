@@ -188,6 +188,7 @@ export const api = {
   myLateDays: () => req("/api/attendance/late/mine"),
   saveLateReason: (date, reason) => req("/api/attendance/late-reason", { method: "PUT", body: { date, reason } }),
   lateReasons: (from, to) => req(`/api/attendance/late?from=${from}&to=${to}`),
+  attendancePerson: (userId, from, to) => req(`/api/attendance/person?userId=${encodeURIComponent(userId)}&from=${from}&to=${to}`),
   attendanceRegister: (month) => req(`/api/attendance/register${month ? `?month=${month}` : ""}`),
   fines: (month, userId) => req(`/api/fines?month=${month || ""}${userId ? `&userId=${userId}` : ""}`),
   finesSummary: (month) => req(`/api/fines/summary?month=${month || ""}`),

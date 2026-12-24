@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import PersonSummary from "../components/PersonSummary.jsx";
 import DateInput, { fmtDate } from "../components/DateInput.jsx";
 import { api } from "../api.js";
 import PageShell from "../components/PageShell.jsx";
@@ -22,6 +23,7 @@ export default function AttendancePage({ user, onLogout, onBack }) {
   const [reg, setReg] = useState(null);
   const [tab, setTab] = useState("register");
   const [fix, setFix] = useState(null);
+  const [person, setPerson] = useState(null);
   const [preset, setPreset] = useState(null);
   const [toast, setToast] = useState("");
   const flash = (m) => { setToast(m); setTimeout(() => setToast(""), 3000); };
@@ -71,6 +73,7 @@ export default function AttendancePage({ user, onLogout, onBack }) {
         <button className={`pill ${tab === "notes" ? "active" : ""}`} onClick={() => setTab("notes")}>Staff Messages</button>
       </div>
 
+      {person && <PersonSummary person={person} month={month} today={reg?.today || todayIST()} onClose={() => setPerson(null)} />}
       {fix && (
         <div className="modal-backdrop" onClick={() => setFix(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -108,7 +111,7 @@ export default function AttendancePage({ user, onLogout, onBack }) {
           <table className="reg-table">
             <thead><tr><th>Staff</th>{Array.from({ length: reg.daysInMonth }, (_, i) => <th key={i}>{i + 1}</th>)}<th>Pres</th><th>Extra</th><th>Late</th><th>Late min</th><th>Abs</th><th>Leave</th><th>Off</th><th>Fines</th></tr></thead>
             <tbody>{reg.rows.map((r) => (
-              <tr key={r.id}><td className="nm">{r.name}{r.shift && <div className="meta">{r.shift}</div>}</td>
+              <tr key={r.id}><td className="nm" style={{ cursor: "pointer" }} title="Click for the full summary" onClick={() => setPerson(r)}><u>{r.name}</u>{r.shift && <div className="meta">{r.shift}</div>}</td>
                 {r.days.map((d, i) => {
                   const day = `${reg.month}-${String(i + 1).padStart(2, "0")}`;
                   const future = day > todayIST();

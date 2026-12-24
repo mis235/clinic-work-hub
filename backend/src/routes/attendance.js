@@ -517,6 +517,41 @@ function registerFor(req, res, onlyUser) {
   res.json({ month, daysInMonth, today: now, upcoming: onlyUser ? upcomingFor(onlyUser, 7) : undefined, labels: { ...MARKS, HO: "Holiday" }, rows, rule: { grace: st("late_grace_min", 15), limit: st("late_limit", 3), fine: st("late_fine", 100) } });
 }
 
+// One person's attendance for any date range: counts, late days (Mondays kept apart), extra time and the day-by-day list.
+// Late = after shift start + grace. Extra time = hours worked beyond the shift length (15+ minutes). "Completed the shift" = late, but worked the full shift length.
+router.get("/person", requireAuth, (req, res) => {
+  const me = req.user; let canAll = false; requirePermission("attendance:view_all")(req, { status: () => ({ json: () => {} }) }, () => { canAll = true; });
+  const userId = canAll ? String(req.query.userId || me.userId) : me.userId;
+  const u = db.prepare("SELECT u.id, u.name, u.designation, d.name AS department FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.id = ?").get(userId);
+  if (!u) return res.status(404).json({ error: "Person not found" });
+  const now = istToday(), D = /^\d{4}-\d{2}-\d{2}$/;
+  let from = D.test(req.query.from || "") ? req.query.from : now.slice(0, 8) + "01", to = D.test(req.query.to || "") ? req.query.to : now;
+  if (to > now) to = now; if (from > to) from = to;
+  if ((new Date(to) - new Date(from)) / 864e5 > 400) return res.status(400).json({ error: "Choose a range of up to one year" });
+  const marks = new Map(db.prepare("SELECT mark_date, status, in_time, out_time, late_reason FROM attendance_marks WHERE user_id = ? AND mark_date BETWEEN ? AND ?").all(userId, from, to).map((r) => [r.mark_date, r]));
+  const cals = {}; for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7)) Object.assign(cals, calendarRules(m, [userId]));
+  const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const t = { present: 0, late: 0, half: 0, leave: 0, absent: 0, weekoff: 0, holiday: 0, extraDays: 0, lateMon: { days: 0, minutes: 0 }, lateOther: { days: 0, minutes: 0 }, extraMinutes: 0, lateButCompleted: 0, workedMinutes: 0 };
+  const days = [];
+  for (let d = from; d <= to; d = new Date(new Date(d + "T00:00:00Z").getTime() + 864e5).toISOString().slice(0, 10)) {
+    const mk = marks.get(d), cal = cals[d], wd = new Date(d + "T00:00:00Z").getUTCDay();
+    let st = mk?.status || ""; let note = "";
+    if (!st && cal) { st = cal.kind; note = cal.kind === "HO" ? `Holiday${cal.name ? ": " + cal.name : ""}` : "Week off"; }
+    if (!st) continue;
+    if (st === "HO") t.holiday++; else if (st === "W") t.weekoff++; else if (st === "P") t.present++; else if (st === "L") { t.late++; t.present++; } else if (st === "H") t.half++; else if (st === "LV") t.leave++; else if (st === "A") t.absent++;
+    if (mk && cal?.extra && ["P", "L", "H"].includes(st)) { t.extraDays++; note = "Extra day (worked on a week off / holiday)"; }
+    const w = shiftWindow(userId, d), shiftMin = Math.max(0, mm(w.end) - mm(w.start));
+    const worked = mk?.in_time && mk?.out_time ? Math.max(0, mm(mk.out_time) - mm(mk.in_time)) : 0;
+    const lateMin = mk?.in_time && isLateArrival(userId, d, mk.in_time) ? Math.max(0, mm(mk.in_time) - mm(w.start)) : 0;
+    const extra = worked && shiftMin && worked - shiftMin >= 15 ? worked - shiftMin : 0;
+    const completed = !!(lateMin && worked && shiftMin && worked >= shiftMin);
+    if (lateMin) { const k = wd === 1 ? t.lateMon : t.lateOther; k.days++; k.minutes += lateMin; if (completed) t.lateButCompleted++; }
+    t.extraMinutes += extra; t.workedMinutes += worked;
+    days.push({ date: d, weekday: WD[wd], monday: wd === 1, status: st, inTime: mk?.in_time || "", outTime: mk?.out_time || "", shift: w.start && w.end ? `${w.start} – ${w.end}` : "", shiftMin, workedMin: worked, lateMin, extraMin: extra, completed, reason: mk?.late_reason || "", note });
+  }
+  res.json({ person: u, from, to, totals: t, days });
+});
+
 // Download the month as an Excel sheet: every person, every day: status, login time, logout time, hours.
 const hoursBetween = (a, b) => { if (!a || !b) return null; const [h1, m1] = a.split(":").map(Number), [h2, m2] = b.split(":").map(Number); const x = (h2 * 60 + m2) - (h1 * 60 + m1); return x > 0 ? Math.round(x / 6) / 10 : null; };
 router.get("/export", requireAuth, requirePermission("attendance:view_all"), async (req, res) => {

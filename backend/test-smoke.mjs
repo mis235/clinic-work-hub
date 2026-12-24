@@ -601,6 +601,8 @@ try {
       ok("calendar: coming on a Sunday is an extra day; the others stay Week off", ra.days[3] === "P" && ra.notes[3].startsWith("Extra") && ra.extra === 1 && rb.days[3] === "W" && rb.extra === 0, JSON.stringify([ra.days[3], ra.notes[3], ra.extra, rb.days[3]]));
       ok("calendar: a working day with someone present leaves the others unmarked", ra.days[6] === "P" && rb.days[6] === "", JSON.stringify([ra.days[6], rb.days[6]]));
       ok("calendar: a working day nobody came to is a holiday for everyone", ra.days[7] === "HO" && rb.days[7] === "HO" && ra.notes[7].startsWith("Holiday"), JSON.stringify([ra.days[7], rb.days[7]]));
+      const ps = (await call("GET", `/api/attendance/person?userId=${pa.id}&from=${M}-01&to=${M}-28`, null, admin)).body;
+      ok("person summary: counts, Monday/other late split and day list", ps?.totals && ps.totals.present >= 2 && ps.totals.lateMon && ps.totals.lateOther && Array.isArray(ps.days) && ps.days.some((d) => d.status === "P"), JSON.stringify(ps?.totals));
       ok("calendar: a holiday is not counted as absent", ra.absent === 0 && rb.absent === 0 && ra.holidays >= 1);
       await call("PUT", "/api/attendance/mark", { userId: pb.id, date: dm(8), status: "A" }, admin);
       reg = (await call("GET", `/api/attendance/register?month=${M}`, null, admin)).body; ra = reg.rows.find((r) => r.id === pa.id); rb = reg.rows.find((r) => r.id === pb.id);

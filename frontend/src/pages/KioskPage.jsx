@@ -129,12 +129,13 @@ export default function KioskPage() {
               if (!r.already) lastOk = { name: r.name, at: Date.now() };
               setState({ phase: "result", ok: true, out, undoId: r.undoId,
                 text: r.already ? r.name : out ? `Thank you, ${r.name}` : `${greet}, ${r.name}`,
-                sub: r.already ? `${out ? "Out Time" : "In Time"} already recorded at ${t12(r.time)}` : out ? `Attendance registered · Out Time ${t12(r.time)}${r.workedMinutes ? ` · Worked ${hm(r.workedMinutes)}` : ""}${r.message ? ` · ${r.message}` : ""}` : `Attendance registered · In Time ${t12(r.time)} · ${r.label}${r.late ? ` · ${r.late} min late. Please add the reason in the Work Hub app.` : ""}` });
+                sub: r.already ? `${out ? "Out Time" : "In Time"} already recorded at ${t12(r.time)}` : out ? `Your Out Time has been captured successfully · Out Time ${t12(r.time)}${r.workedMinutes ? ` · Worked ${hm(r.workedMinutes)}` : ""}${r.message ? ` · ${r.message}` : ""}` : `Your attendance has been captured successfully · In Time ${t12(r.time)} · ${r.label}${r.late ? ` · ${r.late} min late. Please add the reason in the Work Hub app.` : ""}` });
             } else if (r.needLocation) setState({ phase: "result", ok: false, text: "Location is needed", sub: "Allow Location for this website and try again." });
             else if (r.outside) setState({ phase: "result", ok: false, text: "You are outside the clinic", sub: "Attendance works only at the clinic." });
             else setState({ phase: "result", ok: false, text: r.ambiguous ? "Please try again" : "Face not recognised", sub: r.ambiguous ? "Stand alone in front of the camera and look straight at it." : "Face the light and look straight at the camera. Ask the admin if it keeps happening." });
           if (!r.matched) last = { at: Date.now(), hold: 1200 }; // not recognised: look again almost at once
-          setTimeout(() => setState((s) => (s.phase === "result" ? { phase: "look", text: "Look at the camera" } : s)), r.matched && !r.already ? 6000 : r.matched ? 3000 : 2000);
+          else last = { at: Date.now(), hold: r.already ? 4500 : 7000 }; // the confirmation with the name stays fully on screen; no new scan until it is gone
+          setTimeout(() => setState((s) => (s.phase === "result" ? { phase: "look", text: "Look at the camera" } : s)), r.matched && !r.already ? 7000 : r.matched ? 4500 : 2000);
         };
         let prev = null; // the previous good look: two looks in a row must agree, and the second one is simply the next frame (no extra waiting)
         while (!dead) {
