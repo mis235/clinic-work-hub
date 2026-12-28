@@ -276,7 +276,7 @@ async function resolveMapPoint(text) {
 const SEED_PLACES = [
   { name: "Dr. Nishita Ranka Clinic", link: "https://maps.app.goo.gl/so99AtjWguU4YWiR8" },
   { name: "Jains Shanthkunj", link: "https://share.google/s70zWFHjWmnTSY1Qr" },
-  { name: "My Home Bhooja", link: "https://www.google.com/maps/search/?api=1&query=My+Home+Bhooja+Hitech+City+Hyderabad" }, // found by name; check it on the map
+  { name: "My Home Bhooja", search: "My Home Bhooja, Raidurg, Hyderabad", link: "https://www.google.com/maps/search/?api=1&query=My+Home+Bhooja+Hitech+City+Hyderabad" }, // found by name; check it on the map
 ];
 async function seedPlaces() {
   const get = (k) => db.prepare("SELECT value FROM app_settings WHERE key = ?").get(k)?.value;
@@ -285,7 +285,13 @@ async function seedPlaces() {
   for (const pl of SEED_PLACES) {
     if (done.has(pl.name)) continue;
     try {
-      const pt = await resolveMapPoint(pl.link);
+      let pt;
+      try { pt = await resolveMapPoint(pl.link); }
+      catch (e1) { // the link did not give a point: look the place up by name instead
+        const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(pl.search || pl.name), { headers: { "User-Agent": "clinic-work-hub" } });
+        const j = await r.json(); if (!j?.[0]) throw e1;
+        pt = { lat: Number(j[0].lat), lng: Number(j[0].lon) };
+      }
       const points = geoCfg().points;
       if (!points.some((x) => x.name.toLowerCase() === pl.name.toLowerCase()) && points.length < 6) { points.push({ name: pl.name, lat: pt.lat, lng: pt.lng }); set.run("geo_points", JSON.stringify(points)); }
       done.add(pl.name); set.run("geo_seeded", [...done].join("|"));

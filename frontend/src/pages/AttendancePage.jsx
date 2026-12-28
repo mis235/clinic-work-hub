@@ -230,43 +230,64 @@ function FacePanel({ date, people, isAdmin, flash }) {
   return (
     <>
 
-      {isAdmin && (
-        <div className="card">
-          <div className="title">Clinic Attendance Link</div>
-          {link && <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
-            <input className="field" readOnly value={link} onFocus={(e) => e.target.select()} />
-            <button className="btn btn-primary btn-sm" onClick={() => { try { navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch {} }}>{copied ? "Copied" : "Copy"}</button>
-          </div>}
-          {(() => {
-            const ts = (p) => (p.last_seen ? new Date(p.last_seen.replace(" ", "T") + "Z") : null);
-            const fmt = (d) => { if (!d) return "Never"; const x = d.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }); return x.replace(",", ""); };
-            const recent = (p) => !p.blocked_at && ts(p) && Date.now() - ts(p) < 7 * 864e5;
-            const act = phones.filter(recent), old = phones.filter((p) => !recent(p));
-            const row = (p) => (
-              <tr key={p.id}>
-                <td><b>{p.label}</b></td><td>{fmt(ts(p))}</td><td style={{ textAlign: "center" }}>{p.today}</td>
-                <td>{p.blocked_at ? <span className="badge overdue">Switched off</span> : <span className="badge done">Active</span>}</td>
-                <td style={{ textAlign: "right" }}><button className="btn btn-ghost btn-sm" onClick={async () => { await api.saveKioskPhone(p.id, { blocked: !p.blocked_at }); load(); }}>{p.blocked_at ? "Switch on" : "Switch off"}</button></td>
-              </tr>);
-            const tbl = (list) => <table className="tbl pro-tbl" style={{ width: "100%", marginTop: 8 }}><thead><tr><th style={{ textAlign: "left" }}>Phone</th><th style={{ textAlign: "left" }}>Last used</th><th>Today</th><th style={{ textAlign: "left" }}>Status</th><th></th></tr></thead><tbody>{list.map(row)}</tbody></table>;
-            return (
-              <>
-                <div className="meta" style={{ marginTop: 10 }}>{act.length} phone{act.length === 1 ? "" : "s"} used in the last 7 days{old.length ? ` · ${old.length} older or switched off (hidden)` : ""}</div>
-                {act.length > 0 && tbl(act)}
-                {old.length > 0 && <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setShowOld((v) => !v)}>{showOld ? "Hide older phones" : `Show ${old.length} older phones`}</button>}
-                {showOld && tbl(old)}
-              </>
-            );
-          })()}
-        </div>
-      )}
+      {isAdmin && (() => {
+        const ts = (x) => (x.last_seen ? new Date(x.last_seen.replace(" ", "T") + "Z") : null);
+        const fmt = (d) => (d ? d.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }).replace(",", "") : "Never used");
+        const recent = (x) => !x.blocked_at && ts(x) && Date.now() - ts(x) < 7 * 864e5;
+        const act = phones.filter(recent), old = phones.filter((x) => !recent(x));
+        const scans = act.reduce((n, x) => n + (x.today || 0), 0);
+        const card = (x) => (
+          <div key={x.id} className="bd-card" style={{ opacity: x.blocked_at ? 0.6 : 1 }}>
+            <div className="bd-date" style={{ minWidth: 48, height: 52, fontSize: 11, textAlign: "center" }}><b style={{ fontSize: 18 }}>{x.today || 0}</b><span>today</span></div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="title" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{x.label}</div>
+              <div className="meta">{fmt(ts(x))}</div>
+              <div style={{ marginTop: 4 }}>{x.blocked_at ? <span className="badge overdue">Switched off</span> : <span className="badge done">Active</span>}</div>
+            </div>
+            <button className="btn btn-ghost btn-sm" onClick={async () => { await api.saveKioskPhone(x.id, { blocked: !x.blocked_at }); load(); }}>{x.blocked_at ? "Switch on" : "Switch off"}</button>
+          </div>);
+        return (
+          <>
+            <div className="sum-strip">
+              <div className="sum-box"><span>Active phones (7 days)</span><b>{act.length}</b></div>
+              <div className="sum-box"><span>Face scans today</span><b>{scans}</b></div>
+              <div className="sum-box"><span>Older / switched off</span><b>{old.length}</b></div>
+              {geo && <div className="sum-box"><span>Places saved</span><b>{geo.points.length}</b></div>}
+            </div>
+            <div className="card">
+              <div className="title">Clinic Attendance Link</div>
+              <div className="meta">Open this link on the clinic phone to mark attendance with the face.</div>
+              {link && <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
+                <input className="field" readOnly value={link} onFocus={(e) => e.target.select()} />
+                <button className="btn btn-primary btn-sm" onClick={() => { try { navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch {} }}>{copied ? "Copied" : "Copy"}</button>
+              </div>}
+            </div>
+            <div className="card">
+              <div className="title">Phones using the link</div>
+              <div className="meta" style={{ marginBottom: 10 }}>Only phones used in the last 7 days are shown.</div>
+              {act.length ? <div className="bd-grid">{act.map(card)}</div> : <div className="meta">No phone used in the last 7 days.</div>}
+              {old.length > 0 && <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setShowOld((v) => !v)}>{showOld ? "Hide older phones" : `Show ${old.length} older phones`}</button>}
+              {showOld && <div className="bd-grid" style={{ marginTop: 10 }}>{old.map(card)}</div>}
+            </div>
+          </>
+        );
+      })()}
 
       {isAdmin && geo && (
         <div className="card">
           <div className="title">Attendance Locations</div>
           <div className="task-row"><div><div className="title">{geo.on ? "Location limit is ON" : "Location limit is OFF"}</div><div className="meta">{geo.points.length ? `${geo.points.length} place${geo.points.length === 1 ? "" : "s"} saved · within ${geo.radius} m of each` : "No place saved yet"}</div></div>
             {geo.points.length > 0 && <button className="btn btn-outline btn-sm" onClick={() => saveGeo({ on: !geo.on })}>{geo.on ? "Turn off" : "Turn on"}</button>}</div>
-          {geo.points.map((p, i) => <div key={i} className="task-row"><div><div className="title">{p.name}</div><div className="meta"><a href={`https://www.google.com/maps?q=${p.lat},${p.lng}`} target="_blank" rel="noreferrer">{p.lat.toFixed(5)}, {p.lng.toFixed(5)} · View on map</a>{near(i) && <span className="badge overdue" style={{ marginLeft: 8 }}>Same spot as {near(i).name}</span>}</div></div><button className="btn btn-ghost btn-sm" onClick={() => saveGeo({ remove: i })}>Remove</button></div>)}
+          {geo.points.length > 0 && <div className="bd-grid" style={{ margin: "10px 0" }}>{geo.points.map((p, i) => (
+            <div key={i} className="bd-card" style={{ alignItems: "flex-start", flexDirection: "column", gap: 6 }}>
+              <div className="title">{p.name}</div>
+              <div className="meta">{p.lat.toFixed(5)}, {p.lng.toFixed(5)}</div>
+              {near(i) && <span className="badge overdue">Same spot as {near(i).name}</span>}
+              <div style={{ display: "flex", gap: 8 }}>
+                <a className="btn btn-outline btn-sm" href={`https://www.google.com/maps?q=${p.lat},${p.lng}`} target="_blank" rel="noreferrer">View on map</a>
+                <button className="btn btn-ghost btn-sm" onClick={() => saveGeo({ remove: i })}>Remove</button>
+              </div>
+            </div>))}</div>}
           <div className="task-row" style={{ gap: 8, flexWrap: "wrap" }}>
             <input className="field" style={{ flex: 1, minWidth: 180 }} value={placeName} onChange={(e) => setPlaceName(e.target.value)} placeholder="Place name, e.g. Road No. 3 (Jains Shantkunj)" />
             <button className="btn btn-primary btn-sm" disabled={geoBusy} onClick={setHere}>{geoBusy ? "Getting location…" : "Add this place"}</button>
