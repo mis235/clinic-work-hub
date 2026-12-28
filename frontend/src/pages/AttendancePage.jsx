@@ -213,6 +213,7 @@ function FacePanel({ date, people, isAdmin, flash }) {
   const [geo, setGeo] = useState(null), [geoBusy, setGeoBusy] = useState(false);
   useEffect(() => { if (isAdmin) api.kioskGeo().then(setGeo).catch(() => {}); }, [isAdmin]);
   const saveGeo = async (body) => { try { setGeo(await api.saveKioskGeo(body)); flash("Saved"); } catch (e) { flash(e.message); } };
+  const [showOld, setShowOld] = useState(false);
   const [placeName, setPlaceName] = useState(""), [mapLink, setMapLink] = useState("");
   const addFromLink = async () => {
     if (!placeName.trim()) { flash("Type the place name first, for example My Home Bhooja"); return; }
@@ -236,10 +237,27 @@ function FacePanel({ date, people, isAdmin, flash }) {
             <input className="field" readOnly value={link} onFocus={(e) => e.target.select()} />
             <button className="btn btn-primary btn-sm" onClick={() => { try { navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch {} }}>{copied ? "Copied" : "Copy"}</button>
           </div>}
-          {phones.map((p) => (
-            <div key={p.id} className="task-row"><div><div className="title">{p.label}{p.blocked_at ? " · off" : ""}</div><div className="meta">Last used {p.last_seen ? new Date(p.last_seen.replace(" ", "T") + "Z").toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "never"} · {p.today} today{p.scan_mode ? ` · ${p.scan_mode === "cpu" ? "Slow scanner" : "Fast scanner"}, ready in ${Math.max(1, Math.round((p.ready_ms || 0) / 1000))} s` : ""}</div></div>
-              <button className="btn btn-ghost btn-sm" onClick={async () => { await api.saveKioskPhone(p.id, { blocked: !p.blocked_at }); load(); }}>{p.blocked_at ? "Switch on" : "Switch off"}</button></div>
-          ))}
+          {(() => {
+            const ts = (p) => (p.last_seen ? new Date(p.last_seen.replace(" ", "T") + "Z") : null);
+            const fmt = (d) => { if (!d) return "Never"; const x = d.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }); return x.replace(",", ""); };
+            const recent = (p) => !p.blocked_at && ts(p) && Date.now() - ts(p) < 7 * 864e5;
+            const act = phones.filter(recent), old = phones.filter((p) => !recent(p));
+            const row = (p) => (
+              <tr key={p.id}>
+                <td><b>{p.label}</b></td><td>{fmt(ts(p))}</td><td style={{ textAlign: "center" }}>{p.today}</td>
+                <td>{p.blocked_at ? <span className="badge overdue">Switched off</span> : <span className="badge done">Active</span>}</td>
+                <td style={{ textAlign: "right" }}><button className="btn btn-ghost btn-sm" onClick={async () => { await api.saveKioskPhone(p.id, { blocked: !p.blocked_at }); load(); }}>{p.blocked_at ? "Switch on" : "Switch off"}</button></td>
+              </tr>);
+            const tbl = (list) => <table className="tbl pro-tbl" style={{ width: "100%", marginTop: 8 }}><thead><tr><th style={{ textAlign: "left" }}>Phone</th><th style={{ textAlign: "left" }}>Last used</th><th>Today</th><th style={{ textAlign: "left" }}>Status</th><th></th></tr></thead><tbody>{list.map(row)}</tbody></table>;
+            return (
+              <>
+                <div className="meta" style={{ marginTop: 10 }}>{act.length} phone{act.length === 1 ? "" : "s"} used in the last 7 days{old.length ? ` · ${old.length} older or switched off (hidden)` : ""}</div>
+                {act.length > 0 && tbl(act)}
+                {old.length > 0 && <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setShowOld((v) => !v)}>{showOld ? "Hide older phones" : `Show ${old.length} older phones`}</button>}
+                {showOld && tbl(old)}
+              </>
+            );
+          })()}
         </div>
       )}
 
