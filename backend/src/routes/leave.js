@@ -506,6 +506,7 @@ router.get("/overview", requireAuth, (req, res) => {
   const bAll = birthdays(366);
   out.birthdaysToday = bAll.filter((x) => x.inDays === 0);
   out.birthdaysMonth = bAll.filter((x) => x.thisYear.slice(0, 7) === month).sort((a, b) => a.thisYear.localeCompare(b.thisYear));
+  out.birthdaysNext = bAll.filter((x) => x.inDays >= 0 && x.inDays <= 31).sort((a, b) => a.inDays - b.inDays);
   out.birthdaysSoon = bAll.filter((x) => x.inDays > 0 && x.inDays <= 30 && x.thisYear.slice(0, 7) !== month);
   const approver = !!db.prepare("SELECT 1 FROM leave_approvals WHERE user_id = ? AND status = 'waiting'").get(req.user.userId);
   out.toSign = approver ? db.prepare(withName + " JOIN leave_approvals a ON a.leave_id = l.id AND a.user_id = ? AND a.status = 'waiting' AND a.step = l.step WHERE l.status = 'with_management'").all(req.user.userId) : [];
