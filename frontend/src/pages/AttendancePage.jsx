@@ -175,18 +175,21 @@ function LateReasonsPanel({ month, ver }) {
     <div className="card" style={{ overflowX: "auto" }}>
       {head}
       <div className="meta" style={{ marginBottom: 8 }}>{new Date(range.from + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })} to {new Date(range.to + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })} · {d.rows.length} to look at{without ? ` · ${without} without a reason` : ""} · updates by itself</div>
+      <div className="sum-strip">
+        {[["Late", d.rows.filter((r) => r.type === "late").length, "#d97706"], ["In Time missing", d.rows.filter((r) => r.type === "noin").length, "#dc2626"], ["Out Time missing", d.rows.filter((r) => r.type === "noout").length, "#dc2626"], ["Left early", d.rows.filter((r) => r.type === "early").length, "#0ea5e9"], ["Without a reason", without, "#6b21a8"]].map(([l, v, c]) => <div key={l} className="sum-box"><span>{l}</span><b style={{ color: c }}>{v}</b></div>)}
+      </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
         <button className={`pill ${f === "all" ? "active" : ""}`} onClick={() => setF("all")}>All</button>
         {Object.entries(TYPES).map(([k, [l]]) => <button key={k} className={`pill ${f === k ? "active" : ""}`} onClick={() => setF(k)}>{l} ({d.rows.filter((r) => r.type === k).length})</button>)}
       </div>
       {rows.length === 0 ? <div className="meta">Nothing here for these dates.</div> : (
-        <table className="tbl" style={{ width: "100%" }}>
+        <table className="tbl pro-tbl" style={{ width: "100%" }}>
           <thead><tr><th style={{ textAlign: "left" }}>Date</th><th style={{ textAlign: "left" }}>Name</th><th>In</th><th>Out</th><th style={{ textAlign: "left" }}>What</th><th style={{ textAlign: "left" }}>Reason</th></tr></thead>
           <tbody>{rows.map((r, i) => (
             <tr key={r.user_id + r.date + r.type + i}>
               <td>{new Date(r.date + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}</td>
               <td><b>{r.name}</b></td><td style={{ textAlign: "center" }}>{r.in_time || "–"}</td><td style={{ textAlign: "center" }}>{r.out_time || "–"}</td>
-              <td><b style={{ color: TYPES[r.type][1] }}>{r.detail}</b></td>
+              <td><span className="what-badge" style={{ color: TYPES[r.type][1], background: TYPES[r.type][1] + "18" }}>{r.detail}</span></td>
               <td>{r.reason || <span className="meta">No reason yet</span>}</td>
             </tr>))}</tbody>
         </table>)}
@@ -311,7 +314,7 @@ function MessagesPanel({ flash }) {
       {d.messages.length === 0 && <div className="empty">No notes sent yet.</div>}
       {d.messages.map((m) => (
         <div key={m.id} className="task-row">
-          <div><div className="title">{m.name} <span className="meta">· {m.kind.startsWith("announce") ? "Announcement" : m.kind.startsWith("auto") ? "Auto message" : KIND[m.kind] || m.kind} · {m.date}</span></div>
+          <div><div className="title">{m.name} <span className="meta">· {m.kind.startsWith("announce") ? "Announcement" : m.kind.startsWith("auto") ? "Auto message" : KIND[m.kind] || m.kind} · {fmtDate(m.date)}</span></div>
             <div className="meta">{m.body}</div>
             <div className="meta">In the app: {m.readAt ? "Read" : "Waiting"} · Email: {m.emailStatus || "—"}</div></div>
           {m.whatsappUrl && <a className="btn btn-outline btn-sm" href={m.whatsappUrl} target="_blank" rel="noreferrer">Send on WhatsApp</a>}

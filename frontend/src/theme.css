@@ -1671,3 +1671,13 @@ html.kiosk-lock .kiosk { touch-action: none; -webkit-user-select: none; user-sel
 .bd-date b{font-size:22px}.bd-date span{font-size:11px;text-transform:uppercase;letter-spacing:.06em}
 .bd-card.today .bd-date{background:linear-gradient(160deg,#ec6aa5,#be185d)}
 .bd-info{display:flex;flex-direction:column;gap:4px;align-items:flex-start}.bd-name{font-weight:700}
+
+.sum-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:4px 0 12px}
+.sum-box{background:rgba(255,255,255,.8);border-radius:14px;padding:10px 12px;box-shadow:0 4px 12px rgba(120,80,180,.10);display:flex;flex-direction:column;gap:2px}
+.sum-box span{font-size:12px;color:#7A6A9A}.sum-box b{font-size:22px}
+.pro-tbl{border-collapse:separate;border-spacing:0}
+.pro-tbl thead th{position:sticky;top:0;background:#efe6fb;color:#4a3a73;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:9px 10px}
+.pro-tbl tbody td{padding:9px 10px;border-bottom:1px solid rgba(110,80,190,.10)}
+.pro-tbl tbody tr:nth-child(even){background:rgba(255,255,255,.55)}.pro-tbl tbody tr:hover{background:rgba(167,139,220,.14)}
+.what-badge{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:700;font-size:12px;white-space:nowrap}
+.msg-row{border-bottom:1px solid rgba(110,80,190,.10);padding:10px 2px}

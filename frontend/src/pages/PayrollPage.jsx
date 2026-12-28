@@ -284,6 +284,7 @@ function SlipEditor({ slip, onClose, onSaved, onReload }) {
         <div className="form-grid">{earn.map(box)}</div>
         <label className="field-label" style={{ marginTop: 10 }}>Deductions</label>
         <div className="form-grid">{["pf", "tds", "other_deductions", "lop_amount", "retention"].map(box)}</div>
+        <p className="meta">Other deductions: the fixed amount saved in this person's pay profile (Payroll → Pay profile). Fines and Loss of pay are separate and are not inside it. Retention is held back and paid later.</p>
         <p className="meta">Fines taken in this payslip: <b>{RUPEE(slip.fines_amount)}</b> (shown on their own line in the PDF)</p>
         <p><b>Net Payable: ₹{(net - Number(slip.fines_amount || 0)).toLocaleString("en-IN")}</b></p>
         {err && <div className="error">{err}</div>}
