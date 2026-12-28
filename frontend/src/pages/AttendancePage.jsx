@@ -217,12 +217,15 @@ function FacePanel({ date, people, isAdmin, flash }) {
   const [placeName, setPlaceName] = useState(""), [mapLink, setMapLink] = useState("");
   const addFromLink = async () => {
     if (!placeName.trim()) { flash("Type the place name first, for example My Home Bhooja"); return; }
+    if (/^https?:\/\//i.test(placeName.trim())) { flash("That is a link. Type the place name here, for example My Home Bhooja, and paste the link in the box below"); return; }
     try { const pt = await api.resolveMapPoint(mapLink); await saveGeo({ name: placeName.trim(), lat: pt.lat, lng: pt.lng, on: true }); setPlaceName(""); setMapLink(""); } catch (e) { flash(e.message); }
   };
   const near = (i) => geo.points.find((q, j) => j !== i && Math.hypot((q.lat - geo.points[i].lat) * 111000, (q.lng - geo.points[i].lng) * 111000 * Math.cos((q.lat * Math.PI) / 180)) < 40);
   const setHere = () => {
     if (!navigator.geolocation) { flash("This device cannot share its location"); return; }
     if (!placeName.trim()) { flash("Type the place name first, for example Road No. 7"); return; }
+    if (/^https?:\/\//i.test(placeName.trim())) { flash("That is a link. Type the place name here, for example My Home Bhooja, and paste the link in the box below"); return; }
+    if (!window.confirm("This saves the spot where you are standing now (this device) as the place. Use it only when you are at that place. Continue?")) return;
     setGeoBusy(true);
     navigator.geolocation.getCurrentPosition(async (p) => { setGeoBusy(false); await saveGeo({ name: placeName.trim(), lat: p.coords.latitude, lng: p.coords.longitude, on: true }); setPlaceName(""); },
       () => { setGeoBusy(false); flash("Allow Location for this website, then try again"); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
