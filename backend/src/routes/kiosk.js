@@ -276,7 +276,7 @@ async function resolveMapPoint(text) {
 const SEED_PLACES = [
   { name: "Dr. Nishita Ranka Clinic", link: "https://maps.app.goo.gl/so99AtjWguU4YWiR8" },
   { name: "Jains Shanthkunj", link: "https://share.google/s70zWFHjWmnTSY1Qr" },
-  { name: "My Home Bhooja", search: "My Home Bhooja, Raidurg, Hyderabad", link: "https://www.google.com/maps/search/?api=1&query=My+Home+Bhooja+Hitech+City+Hyderabad" }, // found by name; check it on the map
+  { name: "My Home Bhooja", search: "My Home Bhooja, Raidurg, Hyderabad", link: "https://maps.app.goo.gl/P9N3CcpHqSkDBca8A" }, // the clinic's own link; opens at about 17.4316, 78.3753
 ];
 async function seedPlaces() {
   const get = (k) => db.prepare("SELECT value FROM app_settings WHERE key = ?").get(k)?.value;
