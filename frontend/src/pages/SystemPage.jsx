@@ -66,7 +66,7 @@ function EmailCard({ onChanged }) {
       <div className="form-grid">
         <div><label className="field-label">Gmail Address</label><input className="field" value={user} onChange={(e) => setUser(e.target.value)} placeholder="cos@drnishitaranka.com" /></div>
         <div><label className="field-label">App password {cur?.hasPassword && "(saved — leave empty to keep)"}</label><input className="field" type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="16 letters" autoComplete="new-password" /></div>
-        <div><label className="field-label">Copy payslips to (CC)</label><input className="field" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="accounts@drnishitaranka.com, COO@drnishitaranka.com" /></div>
+        <div><label className="field-label">Copy payslips to (CC) — separate with commas; clear it and Save to copy no one</label><input className="field" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="Empty = no one is copied" /></div>
         <div><label className="field-label">Send the test to (optional)</label><input className="field" value={to} onChange={(e) => setTo(e.target.value)} placeholder="your own email" /></div>
       </div>
       {msg && <div className={msg.ok ? "note" : "login-error"} style={{ marginTop: 10 }}>{msg.t}</div>}

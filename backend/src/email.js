@@ -17,7 +17,7 @@ const DEFAULT_CC = "accounts@drnishitaranka.com, COO@drnishitaranka.com";
 export function payslipSendOn() { return getSetting("payslip_send_on") === "1"; }
 export function setPayslipSendOn(on) { putSetting("payslip_send_on", on ? "1" : "0"); }
 /** People copied on every payslip email (comma separated). */
-export function payslipCc() { return getSetting("payslip_cc") || DEFAULT_CC; }
+export function payslipCc() { const r = db.prepare("SELECT value FROM app_settings WHERE key = 'payslip_cc'").get(); return r ? r.value : DEFAULT_CC; } // a saved empty list means "copy no one"; the default is only for a server that never saved one
 export function savePayslipCc(v) { putSetting("payslip_cc", String(v || "").split(/[,;\s]+/).filter(Boolean).join(", ")); }
 export function cleanCcList(v) { const l = String(v || "").split(/[,;\s]+/).filter(Boolean); return l.every((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)) ? l : null; }
 export function saveMailSettings({ user, pass }) {

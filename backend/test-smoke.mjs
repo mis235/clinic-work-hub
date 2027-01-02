@@ -918,6 +918,9 @@ try {
     const lvSlip = g.body[0];
     ok("a new payslip is a draft", !lvSlip.published_at);
     ok("staff cannot see a draft payslip", !(await call("GET", "/api/payroll", null, lvTok)).body.some((x) => x.id === lvSlip.id) && (await call("GET", `/api/payroll/${lvSlip.id}/pdf`, null, lvTok)).status === 404);
+    await call("PUT", "/api/admin/email", { user: "cos@drnishitaranka.com", pass: "abcdabcdabcdabcd", cc: "" }, admin);
+    ok("clearing the payslip copy list leaves it empty", (await call("GET", "/api/admin/email", null, admin)).body.cc === "");
+    await call("PUT", "/api/admin/email", { user: "cos@drnishitaranka.com", pass: "abcdabcdabcdabcd", cc: "accounts@drnishitaranka.com, COO@drnishitaranka.com" }, admin);
     const off = await call("POST", `/api/payroll/${lvSlip.id}/send`, null, admin);
     ok("while the sending switch is OFF nothing can be sent", off.status === 403 && !(await call("GET", "/api/payroll", null, lvTok)).body.some((x) => x.id === lvSlip.id));
     ok("the sending switch starts OFF", (await call("GET", "/api/payroll/send-switch", null, admin)).body.on === false);
