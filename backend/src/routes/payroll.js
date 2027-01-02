@@ -6,7 +6,7 @@ import { withFines } from "./fines.js";
 import { stampPayslip } from "./leave.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
 import { generatePayslipPdf, computeNet } from "../payslip-pdf.js";
-import { sendEmail, isEmailConfigured, payslipCc, friendlyMailError } from "../email.js";
+import { sendEmail, isEmailConfigured, payslipSendOn, setPayslipSendOn, payslipCc, friendlyMailError } from "../email.js";
 import { accessFor } from "../access.js";
 
 const router = Router();
@@ -152,11 +152,16 @@ router.post("/generate", requireAuth, requirePermission("payroll:manage"), async
   res.status(201).json(results);
 });
 
+// The master switch for sending payslips (starts OFF).
+router.get("/send-switch", requireAuth, requirePermission("payroll:manage"), (req, res) => res.json({ on: payslipSendOn() }));
+router.post("/send-switch", requireAuth, requirePermission("payroll:manage"), (req, res) => { setPayslipSendOn(!!req.body?.on); res.json({ on: payslipSendOn() }); });
+
 // POST /api/payroll/:id/send — (re)email one payslip to its owner, copying accounts and COO.
 router.post("/:id/send", requireAuth, requirePermission("payroll:manage"), async (req, res) => {
   const slip = db.prepare("SELECT * FROM payslips WHERE id = ?").get(req.params.id);
   if (!slip) return res.status(404).json({ error: "Payslip not found" });
   if (!slip.pdf_path || !fs.existsSync(slip.pdf_path)) return res.status(404).json({ error: "PDF not found. Prepare the payslip again." });
+  if (!payslipSendOn()) return res.status(403).json({ error: "Payslip sending is OFF. Turn it ON at the top of the Payroll page when you are ready to send." });
   // Step 1: put it in the staff member's own login (this is the "sent" step)
   db.prepare("UPDATE payslips SET published_at = COALESCE(published_at, datetime('now')) WHERE id = ?").run(slip.id);
   const user = db.prepare("SELECT name, email FROM users WHERE id = ?").get(slip.user_id), company = db.prepare("SELECT name FROM companies WHERE id = ?").get(slip.company_id);

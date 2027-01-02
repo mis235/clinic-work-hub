@@ -13,6 +13,9 @@ export function mailSettings() {
 }
 export const DEFAULT_SENDER = "cos@drnishitaranka.com";
 const DEFAULT_CC = "accounts@drnishitaranka.com, COO@drnishitaranka.com";
+/** Master switch: payslips can be sent to staff only while this is ON. It starts OFF and is turned on by hand. */
+export function payslipSendOn() { return getSetting("payslip_send_on") === "1"; }
+export function setPayslipSendOn(on) { putSetting("payslip_send_on", on ? "1" : "0"); }
 /** People copied on every payslip email (comma separated). */
 export function payslipCc() { return getSetting("payslip_cc") || DEFAULT_CC; }
 export function savePayslipCc(v) { putSetting("payslip_cc", String(v || "").split(/[,;\s]+/).filter(Boolean).join(", ")); }

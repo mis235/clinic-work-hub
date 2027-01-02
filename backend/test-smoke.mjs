@@ -918,6 +918,11 @@ try {
     const lvSlip = g.body[0];
     ok("a new payslip is a draft", !lvSlip.published_at);
     ok("staff cannot see a draft payslip", !(await call("GET", "/api/payroll", null, lvTok)).body.some((x) => x.id === lvSlip.id) && (await call("GET", `/api/payroll/${lvSlip.id}/pdf`, null, lvTok)).status === 404);
+    const off = await call("POST", `/api/payroll/${lvSlip.id}/send`, null, admin);
+    ok("while the sending switch is OFF nothing can be sent", off.status === 403 && !(await call("GET", "/api/payroll", null, lvTok)).body.some((x) => x.id === lvSlip.id));
+    ok("the sending switch starts OFF", (await call("GET", "/api/payroll/send-switch", null, admin)).body.on === false);
+    ok("staff cannot turn the sending switch on", (await call("POST", "/api/payroll/send-switch", { on: true }, lvTok)).status === 403);
+    ok("admin can turn the sending switch on", (await call("POST", "/api/payroll/send-switch", { on: true }, admin)).body.on === true);
     const sent = await call("POST", `/api/payroll/${lvSlip.id}/send`, null, admin);
     ok("sending puts it in the staff login", sent.status === 200 && sent.body.published === true && (await call("GET", "/api/payroll", null, lvTok)).body.some((x) => x.id === lvSlip.id));
     const rg = await call("POST", "/api/payroll/generate", { period: month, userId: lvTarget.id }, admin);

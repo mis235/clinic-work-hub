@@ -25,12 +25,17 @@ export default function PayrollPage({ user, onLogout, onBack }) {
     api.listRosterFull().then(setRoster).catch(() => setRoster([]));
   }, []);
 
-  const thisMonth = new Date(Date.now() + 19800000).toISOString().slice(0, 7), [period, setPeriod] = useState(thisMonth), [slips, setSlips] = useState(null), [slipEdit, setSlipEdit] = useState(null), [tab, setTab] = useState("draft");
+  const thisMonth = new Date(Date.now() + 19800000).toISOString().slice(0, 7), [period, setPeriod] = useState(thisMonth), [sendOn, setSendOn] = useState(null), [slips, setSlips] = useState(null), [slipEdit, setSlipEdit] = useState(null), [tab, setTab] = useState("draft");
   const inCo = (slips || []).filter((x) => company === "all" || x.company_id === company);
   const shown = inCo.filter((x) => tab === "all" || (tab === "draft" ? !x.published_at : !!x.published_at));
   const monthName = (p) => new Date(p + "-01T00:00:00Z").toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
   const loadSlips = () => api.listPayslips().then(setSlips).catch(() => setSlips([]));
-  useEffect(() => { loadSlips(); }, []);
+  useEffect(() => { loadSlips(); api.payslipSwitch().then((r) => setSendOn(r.on)).catch(() => {}); }, []);
+  async function toggleSend() {
+    const on = !sendOn;
+    if (on && !confirm("Turn payslip sending ON?\n\nAfter this, pressing Send puts the payslip in the staff login and emails it to them (copy to accounts and COO).")) return;
+    try { const r = await api.setPayslipSwitch(on); setSendOn(r.on); flash(r.on ? "Payslip sending is ON. Turn it OFF again when you finish." : "Payslip sending is OFF. Nothing can be sent."); } catch (e) { flash(e.message); }
+  }
   function flash(msg) { setToast(msg); setTimeout(() => setToast(null), 3500); }
 
   async function generateFor(userId) {
@@ -42,6 +47,7 @@ export default function PayrollPage({ user, onLogout, onBack }) {
     } catch (e) { flash(e.message); }
   }
   async function sendSlip(s) {
+    if (!sendOn) return flash("Payslip sending is OFF. Turn it ON at the top of this page first.");
     try {
       const r = await api.sendPayslip(s.id); loadSlips();
       flash(r.emailed ? `Sent. In ${s.user_name}'s login and emailed to ${r.to}, copy to accounts and COO.` : r.warning);
@@ -49,6 +55,7 @@ export default function PayrollPage({ user, onLogout, onBack }) {
   }
   async function sendAllDrafts() {
     const drafts = (slips || []).filter((s) => !s.published_at);
+    if (!sendOn) return flash("Payslip sending is OFF. Turn it ON at the top of this page first.");
     if (!drafts.length) return flash("No drafts waiting.");
     if (!confirm(`Send ${drafts.length} draft payslip(s) to staff now?`)) return;
     let ok = 0; for (const s of drafts) { try { await api.sendPayslip(s.id); ok++; } catch { /* keep going */ } }
@@ -83,6 +90,13 @@ export default function PayrollPage({ user, onLogout, onBack }) {
             <button className="btn btn-primary btn-sm" onClick={() => setShowForm(true)}>+ Set up an employee's pay</button>
           </div>
         </div>
+
+        {sendOn !== null && (
+          <div className="card" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", margin: "10px 0", border: sendOn ? "1px solid #86d6a8" : "1px solid #f0b4b4" }}>
+            <div><div className="title">{sendOn ? "Payslip sending is ON" : "Payslip sending is OFF"}</div>
+              <div className="meta">{sendOn ? "Pressing Send will email the payslip to staff and show it in their login. Turn it OFF when you finish." : "Nothing can be sent to staff or their email. You can still prepare and edit drafts. Turn it ON only when you are ready to send."}</div></div>
+            <button className={sendOn ? "btn btn-outline btn-sm" : "btn btn-primary btn-sm"} onClick={toggleSend}>{sendOn ? "Turn OFF" : "Turn ON"}</button>
+          </div>)}
 
         {profiles === null && <div className="empty">Loading…</div>}
         {profiles?.length === 0 && (
