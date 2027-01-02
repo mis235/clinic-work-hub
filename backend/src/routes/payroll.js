@@ -73,7 +73,7 @@ router.get("/profiles", requireAuth, requirePermission("payroll:manage"), (req, 
 });
 
 
-async function generateOneSlip({ profile: baseProfile, period, payDate, adminUserId, sendNow }) {
+export async function generateOneSlip({ profile: baseProfile, period, payDate, adminUserId, sendNow }) {
   const profile = withFines(baseProfile, period); // this month's fines come off the payslip
   const user = db.prepare("SELECT * FROM users WHERE id = ?").get(profile.user_id);
   const company = db.prepare("SELECT * FROM companies WHERE id = ?").get(profile.company_id);

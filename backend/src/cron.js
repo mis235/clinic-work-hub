@@ -11,62 +11,27 @@ import { sendEmail, isEmailConfigured, payslipCc } from "./email.js";
 import { syncChecklistSheet } from "./routes/shiftChecklist.js";
 import { generatePayslipPdf, computeNet } from "./payslip-pdf.js";
 import { randomUUID } from "node:crypto";
+import { generateOneSlip } from "./routes/payroll.js";
 import { pullDashboard } from "./routes/clinicAi.js";
 import { runAutoMessages } from "./routes/autoMessages.js";
 
 
 /**
- * Generates and emails this month's payslip for every employee with a pay
- * profile. Designed to be safe to run more than once for the same month —
- * INSERT OR REPLACE means re-running just regenerates the same period's slip
- * rather than duplicating it.
+ * Prepares payslip DRAFTS for every employee with a pay profile, for the given
+ * month (default: this month). It never emails anyone and never puts a slip in a
+ * staff login: a payslip only goes out when an admin presses Send on it (or
+ * "Send all drafts") on the Payroll page. Safe to re-run: the month's slip is
+ * rebuilt, and a slip that was already sent keeps its sent status.
  */
-export async function runMonthlyPayroll() {
-  const period = new Date().toISOString().slice(0, 7); // 'YYYY-MM'
+export async function runMonthlyPayroll(period) {
+  period = period || new Date().toISOString().slice(0, 7); // 'YYYY-MM'
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error("Month must look like 2026-12");
   const payDate = new Date().toISOString().slice(0, 10);
   const profiles = db.prepare("SELECT * FROM pay_profiles").all();
   const results = [];
-
-  for (const baseProfile of profiles) {
-    const profile = withFines(baseProfile, period);
-    const user = db.prepare("SELECT * FROM users WHERE id = ?").get(profile.user_id);
-    const company = db.prepare("SELECT * FROM companies WHERE id = ?").get(profile.company_id);
-    if (!user || !company) continue;
-
-    const netPayable = computeNet(profile);
-    const id = randomUUID();
-    db.prepare(
-      `INSERT OR REPLACE INTO payslips
-       (id, user_id, company_id, pay_period, pay_date, basic_salary, leave_bonus, overtime, other_allowances, pf, tds, other_deductions, retention, net_payable, incentive, arrears)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, user.id, company.id, period, payDate,
-      profile.basic_salary, profile.leave_bonus, profile.overtime, profile.other_allowances,
-      profile.pf, profile.tds, profile.other_deductions, profile.retention, netPayable, profile.incentive || 0, profile.arrears || 0);
-
-    stampPayslip(id, profile);
-    const payslip = db.prepare("SELECT * FROM payslips WHERE id = ?").get(id);
-    const pdfPath = generatePayslipPdf({
-      company,
-      employee: { name: user.name, employeeCode: profile.employee_code, position: profile.position, pan: profile.pan, phone: user.phone, joinedAt: user.joined_at },
-      payslip,
-    });
-    db.prepare("UPDATE payslips SET pdf_path = ? WHERE id = ?").run(pdfPath, id);
-
-    if (isEmailConfigured() && user.email) {
-      try {
-        await sendEmail({
-          to: user.email,
-          cc: payslipCc(),
-        subject: `Payslip — ${period} — ${company.name}`,
-          html: `<p>Hi ${user.name},</p><p>Please find attached your payslip for ${period} from ${company.name}.</p>`,
-          attachments: [{ filename: pdfPath.split("/").pop(), path: pdfPath }],
-        });
-        db.prepare("UPDATE payslips SET emailed_at = datetime('now') WHERE id = ?").run(id);
-      } catch (err) {
-        db.prepare("UPDATE payslips SET email_error = ? WHERE id = ?").run(err.message, id);
-      }
-    }
-    results.push({ userId: user.id, period, netPayable });
+  for (const profile of profiles) {
+    const slip = await generateOneSlip({ profile, period, payDate, sendNow: false });
+    results.push({ userId: profile.user_id, period, netPayable: slip.net_payable });
   }
   return results;
 }

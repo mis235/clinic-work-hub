@@ -212,8 +212,8 @@ app.use("/uploads", express.static(path.join(process.env.DATA_DIR || path.join(_
 // waiting for the actual cron time, and as a manual "send now" override.
 app.post("/api/jobs/run-monthly-payroll", requireAuth, requirePermission("payroll:manage"), async (req, res) => {
   try {
-    const results = await runMonthlyPayroll();
-    res.json({ ok: true, generated: results.length, results });
+    const results = await runMonthlyPayroll(req.body?.period); // drafts only, nothing is emailed
+    res.json({ ok: true, generated: results.length, results, emailed: 0 });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

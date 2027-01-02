@@ -408,7 +408,7 @@ export const api = {
       if (w) w.location.href = url; else window.location.href = url;
     } catch (e) { if (w) w.close(); alert(e.message); }
   },
-  runMonthlyPayrollNow: () => req("/api/jobs/run-monthly-payroll", { method: "POST" }),
+  runMonthlyPayrollNow: (period) => req("/api/jobs/run-monthly-payroll", { method: "POST", body: { period } }),
   runChecklistDigestNow: () => req("/api/jobs/run-checklist-digest", { method: "POST" }),
 
   // Staff Assistant chatbot + personal Tracker (available to every role)

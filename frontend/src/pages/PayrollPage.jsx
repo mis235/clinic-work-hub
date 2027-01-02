@@ -25,7 +25,7 @@ export default function PayrollPage({ user, onLogout, onBack }) {
     api.listRosterFull().then(setRoster).catch(() => setRoster([]));
   }, []);
 
-  const [slips, setSlips] = useState(null), [slipEdit, setSlipEdit] = useState(null), [tab, setTab] = useState("draft");
+  const [slips, setSlips] = useState(null), [slipEdit, setSlipEdit] = useState(null), [tab, setTab] = useState("draft"), [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
   const inCo = (slips || []).filter((x) => company === "all" || x.company_id === company);
   const shown = inCo.filter((x) => tab === "all" || (tab === "draft" ? !x.published_at : !!x.published_at));
   const monthName = (p) => new Date(p + "-01T00:00:00Z").toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
@@ -34,11 +34,11 @@ export default function PayrollPage({ user, onLogout, onBack }) {
   function flash(msg) { setToast(msg); setTimeout(() => setToast(null), 3500); }
 
   async function generateFor(userId) {
-    const period = new Date().toISOString().slice(0, 7), who = profiles?.find((p) => p.user_id === userId)?.name || "staff";
+    const who = profiles?.find((p) => p.user_id === userId)?.name || "staff";
     try {
       await api.generatePayroll({ period, userId, sendEmail: false });
       loadSlips();
-      flash(`Payslip for ${who} is ready as a draft. Check it under "Generated payslips" below (View PDF), then press Send to staff.`);
+      flash(`Payslip for ${who} (${monthName(period)}) is ready as a draft. Nothing has been sent. Check it under "Generated payslips" below (View PDF), then press Send to staff.`);
     } catch (e) { flash(e.message); }
   }
   async function sendSlip(s) {
@@ -56,9 +56,11 @@ export default function PayrollPage({ user, onLogout, onBack }) {
   }
 
   async function runMonthlyNow() {
+    if (!/^\d{4}-\d{2}$/.test(period)) return flash("Pick the month first.");
+    if (!confirm(`Prepare DRAFT payslips for ${monthName(period)} for everyone?\n\nNothing is emailed and nothing appears in staff logins. You check each draft and press Send yourself.`)) return;
     try {
-      const r = await api.runMonthlyPayrollNow();
-      flash(`Ran payroll for all ${r.generated} employee(s) with a pay profile.`);
+      const r = await api.runMonthlyPayrollNow(period); loadSlips();
+      flash(`${r.generated} draft payslip(s) ready for ${monthName(period)}. Nothing was sent. Check them below, then press Send.`);
     } catch (e) { flash(e.message); }
   }
 
@@ -75,7 +77,8 @@ export default function PayrollPage({ user, onLogout, onBack }) {
             <h1>Payroll</h1>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn btn-ghost btn-sm" onClick={runMonthlyNow}>Run this month's payroll for everyone</button>
+            <input type="month" className="input" value={period} max={new Date().toISOString().slice(0, 7)} onChange={(e) => setPeriod(e.target.value)} title="Payslip month" style={{ width: 150 }} />
+            <button className="btn btn-ghost btn-sm" onClick={runMonthlyNow} title="Creates drafts only. Nothing is emailed until you press Send.">Prepare drafts for everyone</button>
             <button className="btn btn-primary btn-sm" onClick={() => setShowForm(true)}>+ Set up an employee's pay</button>
           </div>
         </div>
