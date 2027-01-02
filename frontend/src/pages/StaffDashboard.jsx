@@ -19,6 +19,7 @@ import ClinicAIPage from "./ClinicAIPage.jsx";
 import PoliciesPage from "./PoliciesPage.jsx";
 import LibraryPage from "./LibraryPage.jsx";
 import TrackerPage from "./TrackerPage.jsx";
+import AgentMapPage from "./AgentMapPage.jsx";
 import AssistantPage from "./AssistantPage.jsx";
 import RoomsPage from "./RoomsPage.jsx";
 import GroomingPage from "./GroomingPage.jsx";
@@ -72,8 +73,8 @@ export default function StaffDashboard({ user, onLogout }) {
   const NAV_ITEMS = navItemsFor(user);
   useEffect(() => { const f = (e) => { if (e.detail?.view === "Help") setView("help"); }; window.addEventListener("hub-goto", f); return () => window.removeEventListener("hub-goto", f); }, []);
   useEffect(() => { const f = (e) => setView(VIEW_FOR_LABEL[e.detail] || "checklist"); window.addEventListener("hub-nav", f); return () => window.removeEventListener("hub-nav", f); }, []);
-  const ACTIVE_LABEL = { checklist: "My checklist", shiftchecklist: "Shift Checklist", rooms: "Procedure Rooms", grooming: "Grooming", tracker: "Tracker", profile: "My Profile", mydocs: "My Documents", leave: "Leave", workspace: "My Workspace", assistant: "Assistant", policies: "Policies", sops: "SOPs", documents: "Documents", learning: "Learning", clinicassistant: "Clinic Assistant", help: "Help" };
-  const VIEW_FOR_LABEL = { "My checklist": "checklist", "Shift Checklist": "shiftchecklist", "Procedure Rooms": "rooms", "Grooming": "grooming", "Tracker": "tracker", "My Profile": "profile", "My Documents": "mydocs", "Leave": "leave", "My Workspace": "workspace", "Assistant": "assistant", "Policies": "policies", "SOPs": "sops", "Documents": "documents", "Learning": "learning", "Clinic Assistant": "clinicassistant", "Help": "help" };
+  const ACTIVE_LABEL = { agentmap: "AI Agents", checklist: "My checklist", shiftchecklist: "Shift Checklist", rooms: "Procedure Rooms", grooming: "Grooming", tracker: "Tracker", profile: "My Profile", mydocs: "My Documents", leave: "Leave", workspace: "My Workspace", assistant: "Assistant", policies: "Policies", sops: "SOPs", documents: "Documents", learning: "Learning", clinicassistant: "Clinic Assistant", help: "Help" };
+  const VIEW_FOR_LABEL = { "AI Agents": "agentmap", "My checklist": "checklist", "Shift Checklist": "shiftchecklist", "Procedure Rooms": "rooms", "Grooming": "grooming", "Tracker": "tracker", "My Profile": "profile", "My Documents": "mydocs", "Leave": "leave", "My Workspace": "workspace", "Assistant": "assistant", "Policies": "policies", "SOPs": "sops", "Documents": "documents", "Learning": "learning", "Clinic Assistant": "clinicassistant", "Help": "help" };
 
   return (
     <div className="app-shell">
@@ -88,7 +89,9 @@ export default function StaffDashboard({ user, onLogout }) {
       />
       <main className="main" style={{ maxWidth: view === "checklist" ? undefined : 860 }}>
         <MobileTopBar title={ACTIVE_LABEL[view]} onOpenMenu={() => setMobileOpen(true)} />
-        {view === "sops" ? (
+        {view === "agentmap" && user.leadership ? (
+          <AgentMapPage user={user} isStaffLayout />
+        ) : view === "sops" ? (
           <LibraryPage user={user} isStaffLayout />
         ) : view === "policies" ? (
           <PoliciesPage user={user} isStaffLayout />

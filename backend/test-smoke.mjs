@@ -1110,6 +1110,21 @@ try {
     ok("live numbers closed to staff", (await call("GET", "/api/live-numbers", null, stoken)).status === 403);
     ok("patient search closed to staff", (await call("GET", "/api/live-numbers/patient-search?q=ravi", null, stoken)).status === 403);
     ok("patient search needs 3 characters", (await call("GET", "/api/live-numbers/patient-search?q=ra", null, admin)).status === 400);
+    { // AI Agents map: switched on by a lead, gives one task, never two
+      const am = await call("GET", "/api/agent-map", null, admin), all = am.body?.departments?.flatMap((d) => d.agents) || [];
+      ok("agent map opens for admin with every job switched off", am.status === 200 && am.body.departments.length === 8 && all.filter((a) => a.kind === "job").every((a) => a.state === "off"));
+      ok("agent map shows no number when live numbers are not connected", am.body.morning.connected === false && am.body.morning.items.find((i) => i.key === "leads").n === null);
+      ok("agent map closed to staff", (await call("GET", "/api/agent-map", null, stoken)).status === 403 && (await call("PUT", "/api/agent-map/no-shows", { active: true, ownerId: staff.id, time: "18:00", weekdays: [1] }, stoken)).status === 403);
+      ok("agent cannot run while switched off", (await call("POST", "/api/agent-map/no-shows/run", {}, admin)).status === 400);
+      ok("agent needs a person", (await call("PUT", "/api/agent-map/no-shows", { active: true, ownerId: "", time: "18:00", weekdays: [1] }, admin)).status === 400);
+      ok("outside agents cannot be switched on here", (await call("PUT", "/api/agent-map/first-call", { active: true, ownerId: staff.id, time: "18:00", weekdays: [1] }, admin)).status === 404);
+      const on = await call("PUT", "/api/agent-map/no-shows", { active: true, ownerId: staff.id, time: "00:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }, admin);
+      ok("agent switches on and waits for the next day when today's time has passed", on.body?.state === "on" && on.body.job.owner && on.body.job.last === new Date(Date.now() + 19800000).toISOString().slice(0, 10));
+      const r1 = await call("POST", "/api/agent-map/no-shows/run", {}, admin), r2 = await call("POST", "/api/agent-map/no-shows/run", {}, admin);
+      ok("run now gives one task and not a second while it is open", r1.body?.given === true && r2.body?.given === false);
+      const mine = (await call("GET", "/api/tasks", null, stoken)).body; const list = Array.isArray(mine) ? mine : mine?.tasks || [];
+      ok("the person sees the agent's task with its steps", list.filter((x) => x.title === "No-show follow-up" && /^1\. /.test(x.notes || "")).length === 1);
+    }
     // grooming book: assigned inspectors mark, fine is automatic
     const gm = new Date(Date.now() + 19800000).toISOString().slice(0, 7), gday = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
     const others = (await call("GET", "/api/users", null, admin)).body.filter((u) => u.id !== staff.id && u.role !== "admin");

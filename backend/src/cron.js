@@ -13,6 +13,7 @@ import { generatePayslipPdf, computeNet } from "./payslip-pdf.js";
 import { randomUUID } from "node:crypto";
 import { pullDashboard } from "./routes/clinicAi.js";
 import { runAutoMessages } from "./routes/autoMessages.js";
+import { runAgentJobs } from "./routes/agentMap.js";
 
 
 /**
@@ -134,6 +135,8 @@ export function startScheduledJobs() {
   setTimeout(() => syncChecklistSheet().catch(() => {}), 20000).unref();
 
   cron.schedule("* * * * *", () => { try { runAutoMessages(); } catch (e) { console.error("Auto messages:", e.message); } }, { timezone: "Asia/Kolkata" });
+
+  cron.schedule("* * * * *", () => { try { runAgentJobs(); } catch (e) { console.error("Agent jobs:", e.message); } }, { timezone: "Asia/Kolkata" });
 
   cron.schedule("*/20 * * * *", () => { pullDashboard().catch(() => {}); }, { timezone: "Asia/Kolkata" });   // patient dashboard follows its Drive file
 
