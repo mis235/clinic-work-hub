@@ -73,7 +73,7 @@ router.get("/profiles", requireAuth, requirePermission("payroll:manage"), (req, 
 });
 
 
-async function generateOneSlip({ profile: baseProfile, period, payDate, adminUserId, sendNow }) {
+export async function generateOneSlip({ profile: baseProfile, period, payDate, adminUserId, sendNow }) {
   const profile = withFines(baseProfile, period); // this month's fines come off the payslip
   const user = db.prepare("SELECT * FROM users WHERE id = ?").get(profile.user_id);
   const company = db.prepare("SELECT * FROM companies WHERE id = ?").get(profile.company_id);
@@ -130,7 +130,8 @@ export function refreshSlip(userId, period) {
 // POST /api/payroll/generate — admin triggers generation for one or all employees for a given month.
 // body: { period: 'YYYY-MM', userId?: string (omit for all), sendEmail?: boolean }
 router.post("/generate", requireAuth, requirePermission("payroll:manage"), async (req, res) => {
-  const { period, userId, sendEmail: shouldSend } = req.body || {};
+  const { period, userId } = req.body || {};
+  const shouldSend = false; // nothing is emailed when payslips are prepared; staff get them only when someone presses Send
   if (!period || !/^\d{4}-\d{2}$/.test(period)) return res.status(400).json({ error: "period must be 'YYYY-MM'" });
 
   const profiles = userId

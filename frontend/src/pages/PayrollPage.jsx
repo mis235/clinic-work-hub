@@ -25,7 +25,7 @@ export default function PayrollPage({ user, onLogout, onBack }) {
     api.listRosterFull().then(setRoster).catch(() => setRoster([]));
   }, []);
 
-  const [slips, setSlips] = useState(null), [slipEdit, setSlipEdit] = useState(null), [tab, setTab] = useState("draft");
+  const thisMonth = new Date(Date.now() + 19800000).toISOString().slice(0, 7), [period, setPeriod] = useState(thisMonth), [slips, setSlips] = useState(null), [slipEdit, setSlipEdit] = useState(null), [tab, setTab] = useState("draft");
   const inCo = (slips || []).filter((x) => company === "all" || x.company_id === company);
   const shown = inCo.filter((x) => tab === "all" || (tab === "draft" ? !x.published_at : !!x.published_at));
   const monthName = (p) => new Date(p + "-01T00:00:00Z").toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
@@ -34,11 +34,11 @@ export default function PayrollPage({ user, onLogout, onBack }) {
   function flash(msg) { setToast(msg); setTimeout(() => setToast(null), 3500); }
 
   async function generateFor(userId) {
-    const period = new Date().toISOString().slice(0, 7), who = profiles?.find((p) => p.user_id === userId)?.name || "staff";
+    const who = profiles?.find((p) => p.user_id === userId)?.name || "staff";
     try {
-      await api.generatePayroll({ period, userId, sendEmail: false });
+      await api.generatePayroll({ period, userId });
       loadSlips();
-      flash(`Payslip for ${who} is ready as a draft. Check it under "Generated payslips" below (View PDF), then press Send to staff.`);
+      flash(`Payslip for ${who} for ${monthName(period)} is ready as a draft. Nothing has been sent. Check it under "Generated payslips" below (View PDF), then press Send to staff.`);
     } catch (e) { flash(e.message); }
   }
   async function sendSlip(s) {
@@ -55,10 +55,13 @@ export default function PayrollPage({ user, onLogout, onBack }) {
     loadSlips(); flash(`Sent ${ok} of ${drafts.length} payslip(s).`);
   }
 
+  const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(Date.UTC(+thisMonth.slice(0, 4), +thisMonth.slice(5) - 1 - i, 1)); return d.toISOString().slice(0, 7); });
   async function runMonthlyNow() {
+    if (!confirm(`Prepare ${monthName(period)} payslips for everyone as DRAFTS?\n\nNothing is emailed or shown to staff until you press Send.`)) return;
     try {
-      const r = await api.runMonthlyPayrollNow();
-      flash(`Ran payroll for all ${r.generated} employee(s) with a pay profile.`);
+      const r = await api.runMonthlyPayrollNow(period);
+      loadSlips(); setTab("draft");
+      flash(`${monthName(period)}: ${r.generated} draft payslip(s) prepared${r.skipped ? `, ${r.skipped} already existed and were left as they are` : ""}. Nothing has been sent.`);
     } catch (e) { flash(e.message); }
   }
 
@@ -75,7 +78,8 @@ export default function PayrollPage({ user, onLogout, onBack }) {
             <h1>Payroll</h1>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn btn-ghost btn-sm" onClick={runMonthlyNow}>Run this month's payroll for everyone</button>
+            <select className="field" style={{ width: "auto" }} value={period} onChange={(e) => setPeriod(e.target.value)} title="Payslip month">{months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select>
+            <button className="btn btn-ghost btn-sm" onClick={runMonthlyNow}>Prepare {monthName(period)} payslips (drafts)</button>
             <button className="btn btn-primary btn-sm" onClick={() => setShowForm(true)}>+ Set up an employee's pay</button>
           </div>
         </div>
