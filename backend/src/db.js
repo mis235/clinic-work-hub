@@ -358,6 +358,8 @@ function ensureColumn(table, column, ddl) {
   if (!had) db.exec("UPDATE payslips SET published_at = COALESCE(emailed_at, datetime('now'))");
 }
 ensureColumn("fines", "locked", "locked INTEGER DEFAULT 0");
+// A payslip that was emailed must also be in the staff login (earlier versions emailed without publishing).
+db.exec("UPDATE payslips SET published_at = emailed_at WHERE published_at IS NULL AND emailed_at IS NOT NULL");
 ensureColumn("payslips", "fines_amount", "fines_amount REAL DEFAULT 0"); // fines taken in this slip (shown on its own line; also inside other_deductions)
 ensureColumn("pay_profiles", "incentive", "incentive REAL DEFAULT 0");
 ensureColumn("pay_profiles", "arrears", "arrears REAL DEFAULT 0");
