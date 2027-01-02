@@ -200,6 +200,15 @@ router.put("/:id", requireAuth, requirePermission("payroll:manage"), (req, res) 
   res.json(db.prepare("SELECT * FROM payslips WHERE id = ?").get(slip.id));
 });
 
+// DELETE /api/payroll/:id — remove one month's payslip (admin / payroll only). The staff member stops seeing it; nothing is emailed.
+router.delete("/:id", requireAuth, requirePermission("payroll:manage"), (req, res) => {
+  const slip = db.prepare("SELECT * FROM payslips WHERE id = ?").get(req.params.id);
+  if (!slip) return res.status(404).json({ error: "Payslip not found" });
+  db.prepare("DELETE FROM payslips WHERE id = ?").run(slip.id);
+  try { if (slip.pdf_path && fs.existsSync(slip.pdf_path)) fs.unlinkSync(slip.pdf_path); } catch { /* the record is gone; a leftover file is harmless */ }
+  res.json({ ok: true });
+});
+
 // GET /api/payroll — own payslips, or all with payroll:view_all
 router.get("/", requireAuth, (req, res) => {
   const granted = db

@@ -400,6 +400,7 @@ export const api = {
   payslipSwitch: () => req("/api/payroll/send-switch"),
   setPayslipSwitch: (on) => req("/api/payroll/send-switch", { method: "POST", body: { on } }),
   sendPayslip: (id) => req(`/api/payroll/${id}/send`, { method: "POST" }),
+  deletePayslip: (id) => req(`/api/payroll/${id}`, { method: "DELETE" }),
   downloadPayslip: (id, name) => downloadFile(`/api/payroll/${id}/pdf`, name),
   async openPayslip(id) {
     const w = window.open("", "_blank");

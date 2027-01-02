@@ -41,6 +41,7 @@ export default function StaffProfilePage({ user, staffId, isStaffLayout, onLogou
   const [mobileOpen, setMobileOpen] = useState(false);
   const [tab, setTab] = useState("overview");
   const [editing, setEditing] = useState(false);
+  const [slipMonth, setSlipMonth] = useState("");
   const [shiftRoles, setShiftRoles] = useState([]);
   const [roster, setRoster] = useState([]);
   const isAdmin = user.role === "admin";
@@ -108,11 +109,27 @@ export default function StaffProfilePage({ user, staffId, isStaffLayout, onLogou
                   <Row k="Employee code" v={p.payroll.profile.employee_code} />
                   <Row k="Position on payslip" v={p.payroll.profile.position} />
                   <Row k="Basic salary (monthly)" v={`₹${Math.round(p.payroll.profile.basic_salary).toLocaleString("en-IN")}`} />
-                  <div className="meta" style={{ margin: "14px 0 6px", fontWeight: 700 }}>Recent payslips</div>
-                  {p.payroll.recentPayslips.length === 0 && <div className="meta">None generated yet.</div>}
+                  <div className="meta" style={{ margin: "14px 0 6px", fontWeight: 700 }}>Payslips</div>
+                  {p.payroll.recentPayslips.length === 0 && <div className="meta">None yet.</div>}
                   {p.payroll.recentPayslips.map((s) => (
-                    <div key={s.pay_period} className="kv"><span className="k">{s.pay_period}</span><span className="v">₹{Math.round(s.net_payable).toLocaleString("en-IN")}{s.emailed_at ? " · emailed" : ""}</span></div>
+                    <div key={s.id} className="task-row" style={{ padding: "8px 0", gap: 8 }}>
+                      <div style={{ flex: 1 }}>
+                        <div className="title" style={{ fontSize: 13 }}>{new Date(s.pay_period + "-01T00:00:00Z").toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })} · ₹{Math.round(s.net_payable).toLocaleString("en-IN")}</div>
+                        <div className="meta">{p.payroll.canManage && !s.published_at ? "Draft (not sent to staff)" : s.emailed_at ? "Sent and emailed" : "Sent, in the staff login"}</div>
+                      </div>
+                      <button className="btn btn-outline btn-sm" onClick={() => api.openPayslip(s.id).catch((e) => alert(e.message))}>View PDF</button>
+                      {p.payroll.canManage && <button className="btn btn-ghost btn-sm" onClick={async () => { if (!confirm(`Remove the ${s.pay_period} payslip${s.published_at ? ". The staff member will no longer see it" : ""}?`)) return; try { await api.deletePayslip(s.id); load(); } catch (e) { alert(e.message); } }}>Remove</button>}
+                    </div>
                   ))}
+                  {p.payroll.canManage && (() => {
+                    const now = new Date(Date.now() + 19800000), months = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7));
+                    return (
+                      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap", alignItems: "center" }}>
+                        <select className="field" style={{ width: "auto" }} value={slipMonth || months[0]} onChange={(e) => setSlipMonth(e.target.value)}>{months.map((m) => <option key={m} value={m}>{new Date(m + "-01T00:00:00Z").toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })}</option>)}</select>
+                        <button className="btn btn-primary btn-sm" onClick={async () => { const m = slipMonth || months[0]; try { await api.generatePayroll({ period: m, userId: p.details?.id || staffId }); load(); } catch (e) { alert(e.message); } }}>Add payslip for this month</button>
+                        <div className="meta" style={{ flexBasis: "100%" }}>Adds a draft using that month's fines, leave and attendance. Nothing is sent. Send it from Payroll.</div>
+                      </div>);
+                  })()}
                 </>
               ) : <div className="meta">No salary details yet.</div>}
             </div>

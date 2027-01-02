@@ -448,10 +448,11 @@ router.get("/:id/profile", requireAuth, (req, res) => {
       `SELECT pp.employee_code, pp.position, pp.basic_salary, pp.pan, pp.pay_type, pp.pay_rate, pp.bank_name, pp.account_holder, pp.account_number, pp.ifsc, pp.branch, c.name AS company
        FROM pay_profiles pp JOIN companies c ON c.id = pp.company_id WHERE pp.user_id = ?`
     ).get(id);
+    const canManage = roleHas(req.user.roleId, "payroll:manage"); // only payroll admins see drafts and can add or remove payslips
     const slips = db.prepare(
-      `SELECT pay_period, net_payable, emailed_at FROM payslips WHERE user_id = ? ORDER BY pay_period DESC LIMIT 6`
+      `SELECT id, pay_period, net_payable, emailed_at, published_at FROM payslips WHERE user_id = ? ${canManage ? "" : "AND published_at IS NOT NULL"} ORDER BY pay_period DESC LIMIT 12`
     ).all(id);
-    payroll = { hasPayProfile: !!profile, profile: profile || null, recentPayslips: slips };
+    payroll = { hasPayProfile: !!profile, profile: profile || null, recentPayslips: slips, canManage };
   }
 
   // --- data-completeness flags: what an admin still needs to fill in for this person ---

@@ -923,6 +923,10 @@ try {
     await call("PUT", "/api/admin/email", { user: "cos@drnishitaranka.com", pass: "abcdabcdabcdabcd", cc: "accounts@drnishitaranka.com, COO@drnishitaranka.com" }, admin);
     const off = await call("POST", `/api/payroll/${lvSlip.id}/send`, null, admin);
     ok("while the sending switch is OFF nothing can be sent", off.status === 403 && !(await call("GET", "/api/payroll", null, lvTok)).body.some((x) => x.id === lvSlip.id));
+    const prof = await call("GET", `/api/users/${lvTarget.id}/profile`, null, admin);
+    ok("admin sees the payslips on the person's profile with a way to add and remove", prof.body.payroll?.canManage === true && prof.body.payroll.recentPayslips.some((x) => x.id === lvSlip.id));
+    ok("the person does not see a draft on their own profile", !(await call("GET", `/api/users/${lvTarget.id}/profile`, null, lvTok)).body.payroll?.recentPayslips?.some((x) => x.id === lvSlip.id));
+    ok("staff cannot remove a payslip", (await call("DELETE", `/api/payroll/${lvSlip.id}`, null, lvTok)).status === 403);
     ok("the sending switch starts OFF", (await call("GET", "/api/payroll/send-switch", null, admin)).body.on === false);
     ok("staff cannot turn the sending switch on", (await call("POST", "/api/payroll/send-switch", { on: true }, lvTok)).status === 403);
     ok("admin can turn the sending switch on", (await call("POST", "/api/payroll/send-switch", { on: true }, admin)).body.on === true);
